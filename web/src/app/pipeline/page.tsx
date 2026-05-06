@@ -6,7 +6,9 @@ import Link from 'next/link'
 import { Plus } from '@phosphor-icons/react/dist/ssr'
 
 export default async function PipelinePage() {
-  const sprint = await ensureActiveSprint()
+  const sprintResult = await ensureActiveSprint()
+  if ('error' in sprintResult) throw new Error(sprintResult.error)
+  const sprint = sprintResult
   const [projects, teamMap, sprintItems] = await Promise.all([
     getProjects(),
     getOpportunityTeamMap(),

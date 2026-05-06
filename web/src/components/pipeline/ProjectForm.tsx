@@ -62,7 +62,7 @@ interface Props {
   subCapabilitiesGrouped?: SubCapabilityGrouped[]
   initialCapabilities?: CapabilityTagEntry[]
   initialData?: Project
-  action: (data: ProjectFormData) => Promise<void>
+  action: (data: ProjectFormData) => Promise<unknown>
   submitLabel: string
   externalStage?: string
   onExternalStageChange?: (stage: string) => void

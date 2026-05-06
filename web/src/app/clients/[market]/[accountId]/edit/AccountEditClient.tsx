@@ -170,7 +170,7 @@ export function AccountEditClient({ detail, practiceTeam }: Props) {
 
   const backHref = safeReturnUrl(returnTo, `/clients/${detail.market.code.toLowerCase()}/${detail.id}`)
 
-  function mutate(fn: () => Promise<void>) {
+  function mutate(fn: () => Promise<unknown>) {
     startRowTransition(async () => { await fn(); router.refresh() })
   }
 

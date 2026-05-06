@@ -4,6 +4,7 @@ import type { GeographicMarket } from './pipeline'
 
 export type CapabilityMaturity    = 'core' | 'incubating'
 export type CapabilityDomain      = 'healthcare' | 'life_sciences'
+export type CapabilityOrientation = 'vertical' | 'horizontal'
 
 export type CapabilityRole  = 'champion' | 'practitioner'
 export type CompetencyLevel = 'emerging' | 'proficient' | 'advanced' | 'expert'
@@ -29,6 +30,7 @@ export interface Capability {
   maturity:             CapabilityMaturity
   iconName:             string
   sortOrder:            number
+  orientation:          CapabilityOrientation
   domainApplicability:  CapabilityDomain
   leadId:               string | null
   createdAt:            string

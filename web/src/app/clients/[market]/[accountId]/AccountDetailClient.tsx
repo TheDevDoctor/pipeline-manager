@@ -178,7 +178,7 @@ export function AccountDetailClient({ detail, projects, returnTo }: Props) {
   const categoryCfg = CATEGORY_CONFIG[detail.category]
   const editHref   = `/clients/${detail.market.code.toLowerCase()}/${detail.id}/edit`
 
-  function mutate(fn: () => Promise<void>) {
+  function mutate(fn: () => Promise<unknown>) {
     startTransition(async () => { await fn(); router.refresh() })
   }
 

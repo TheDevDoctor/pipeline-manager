@@ -14,7 +14,7 @@ interface Props {
   clients: string[]
   practiceTeam: TeamMember[]
   subCapabilitiesGrouped: SubCapabilityGrouped[]
-  action: (data: ProjectFormData) => Promise<void>
+  action: (data: ProjectFormData) => Promise<unknown>
 }
 
 export function NewOpportunityClient({ clients, practiceTeam, subCapabilitiesGrouped, action }: Props) {

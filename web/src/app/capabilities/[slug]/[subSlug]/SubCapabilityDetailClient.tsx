@@ -5,6 +5,7 @@ import { ArrowLeft, FunnelSimple, Star, Users, CurrencyDollar, MapPin } from '@p
 import { DomainBadge } from '@/components/capabilities/DomainBadge'
 import { CapabilityTeamPanel } from '@/components/capabilities/CapabilityTeamPanel'
 import { CapabilityPipelineTable } from '@/components/capabilities/CapabilityPipelineTable'
+import { FlagIcon } from '@/components/ui/FlagIcon'
 import { MARKET_META } from '@/lib/constants/pipeline'
 import { formatCurrencyOrDash } from '@/lib/utils/formatting'
 import type { SubCapabilityDetail } from '@/lib/types/capabilities'
@@ -110,7 +111,7 @@ export function SubCapabilityDetailClient({ subCap }: Props) {
                     key={market}
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 rounded-lg border border-slate-200"
                   >
-                    {meta?.flag && <span>{meta.flag}</span>}
+                    {meta?.iso && <FlagIcon iso={meta.iso} />}
                     <span className="text-xs font-medium text-slate-700">{meta?.code ?? market}</span>
                     <span className="text-xs text-slate-400">{count} champion{count !== 1 ? 's' : ''}</span>
                   </div>

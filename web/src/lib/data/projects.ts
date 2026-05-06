@@ -110,11 +110,8 @@ export async function getActiveProjects(): Promise<ActiveProject[]> {
     allocationMap.set(r.projectId, list)
   }
 
-  // Fetch only the columns needed for PM lookup
-  const allMembers = (await db
-    .select({ id: teamMembers.id, name: teamMembers.name, level: teamMembers.level, sortOrder: teamMembers.sortOrder })
-    .from(teamMembers)
-    )
+  // Fetch full rows so rowToMember (typed against the schema) is satisfied.
+  const allMembers = (await db.select().from(teamMembers))
   const memberMap = new Map(allMembers.map((m) => [m.id, rowToMember(m)]))
 
   return enriched.map((p) => {

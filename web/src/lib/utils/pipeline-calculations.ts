@@ -15,7 +15,7 @@ const KPI_STAGES: PipelineStage[] = [...ACTIVE_STAGES, 'Project Won']
 /** All markets in canonical order, derived from region constants */
 export const ALL_MARKETS: GeographicMarket[] = [...GCC_MARKETS, ...SOUTH_ASIA_MARKETS]
 
-export function filterProjectsByRegion(projects: Project[], region: RegionFilter): Project[] {
+export function filterProjectsByRegion<T extends Pick<Project, 'location'>>(projects: T[], region: RegionFilter): T[] {
   if (region === 'All Markets') return projects
   const allowed = region === 'GCC' ? GCC_MARKETS : SOUTH_ASIA_MARKETS
   return projects.filter((p) => allowed.includes(p.location))

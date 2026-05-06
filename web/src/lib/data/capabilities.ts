@@ -26,6 +26,7 @@ import type {
   CapabilityDomain,
   CapabilityMaturity,
   CapabilityMaturitySummary,
+  CapabilityOrientation,
   CompetencyLevel,
 } from '../types/capabilities'
 import type { GeographicMarket } from '../types/pipeline'
@@ -260,6 +261,7 @@ export async function getCapabilities(): Promise<CapabilityWithMetrics[]> {
       maturity:            cap.maturity as 'core' | 'incubating',
       iconName:            cap.iconName,
       sortOrder:           cap.sortOrder,
+      orientation:         cap.orientation as CapabilityOrientation,
       domainApplicability: cap.domainApplicability as CapabilityDomain,
       leadId:              cap.leadId ?? null,
       createdAt:           cap.createdAt ?? '',
@@ -909,6 +911,7 @@ export async function getSubCapabilitiesGrouped(): Promise<SubCapabilityGrouped[
       description:  s.description,
       sortOrder:    s.sortOrder,
       domain:       s.domain as CapabilityDomain,
+      maturity:     s.maturity as CapabilityMaturity,
     })),
   }))
 }
