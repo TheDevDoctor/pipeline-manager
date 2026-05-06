@@ -1,0 +1,15 @@
+export const CHART_COLORS = {
+  confirmedRevenue: '#10b981',
+  highProbability: '#3b82f6',
+  moderateProbability: '#f59e0b',
+  lowProbability: '#f43f5e',
+  saudiArabia: '#6366f1',
+  uae: '#8b5cf6',
+  india: '#ec4899',
+  qatar: '#0ea5e9',
+  kuwait: '#14b8a6',
+  bahrain: '#f97316',
+  oman: '#84cc16',
+  thisYear: '#6366f1',
+  futureYear: '#c7d2fe',
+}
