@@ -1,6 +1,6 @@
-import { sqliteTable, text, integer, real, index } from 'drizzle-orm/sqlite-core'
+import { pgTable, text, integer, boolean, doublePrecision, index } from 'drizzle-orm/pg-core'
 
-export const teamMembers = sqliteTable('team_members', {
+export const teamMembers = pgTable('team_members', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   name: text('name').notNull(),
   level: text('level').notNull(), // 'partner' | 'principal' | 'director' | 'em' | 'sc' | 'associate'
@@ -14,16 +14,16 @@ export const teamMembers = sqliteTable('team_members', {
   baseMarket: text('base_market'), // primary geography code e.g. 'KSA'
 })
 
-export const projects = sqliteTable('projects', {
+export const projects = pgTable('projects', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   name: text('name').notNull(),
   client: text('client').notNull(),
   location: text('location').notNull(),
   stage: text('stage').notNull(),
-  archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
+  archived: boolean('archived').notNull().default(false),
   estimatedProbabilityPct: integer('estimated_probability_pct').notNull(),
   probabilityCategory: text('probability_category').notNull(),
-  practiceRevenueSharePct: real('practice_revenue_share_pct').notNull(),
+  practiceRevenueSharePct: doublePrecision('practice_revenue_share_pct').notNull(),
   revenueFixed: text('revenue_fixed').notNull().default('[]'),
   revenueVariableSchedule: text('revenue_variable_schedule').notNull().default('[]'),
   revenueVariableSuccessMetric: text('revenue_variable_success_metric').notNull().default(''),
@@ -46,7 +46,7 @@ export const projects = sqliteTable('projects', {
   accountIdIdx: index('projects_account_id_idx').on(table.accountId),
 }))
 
-export const markets = sqliteTable('markets', {
+export const markets = pgTable('markets', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   code: text('code').notNull().unique(),
   name: text('name').notNull(),
@@ -57,7 +57,7 @@ export const markets = sqliteTable('markets', {
   updatedAt: text('updated_at'),
 })
 
-export const accounts = sqliteTable('accounts', {
+export const accounts = pgTable('accounts', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   marketId: text('market_id').notNull().references(() => markets.id),
   name: text('name').notNull(),
@@ -67,13 +67,13 @@ export const accounts = sqliteTable('accounts', {
   overview: text('overview').default(''),
   differentiation: text('differentiation').default(''),
   competitiveNotes: text('competitive_notes').default(''),
-  revenuePotentialNearUsd: real('revenue_potential_near_usd'),
-  revenuePotential3yrUsd: real('revenue_potential_3yr_usd'),
+  revenuePotentialNearUsd: doublePrecision('revenue_potential_near_usd'),
+  revenuePotential3yrUsd: doublePrecision('revenue_potential_3yr_usd'),
   createdAt: text('created_at').$defaultFn(() => new Date().toISOString()),
   updatedAt: text('updated_at').$defaultFn(() => new Date().toISOString()),
 })
 
-export const accountTeam = sqliteTable('account_team', {
+export const accountTeam = pgTable('account_team', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   accountId: text('account_id').notNull().references(() => accounts.id),
   personId: text('person_id').references(() => teamMembers.id),
@@ -83,14 +83,14 @@ export const accountTeam = sqliteTable('account_team', {
   sortOrder: integer('sort_order').default(0),
 })
 
-export const accountFocusAreas = sqliteTable('account_focus_areas', {
+export const accountFocusAreas = pgTable('account_focus_areas', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   accountId: text('account_id').notNull().references(() => accounts.id),
   areaText: text('area_text').notNull(),
   sortOrder: integer('sort_order').default(0),
 })
 
-export const stakeholders = sqliteTable('stakeholders', {
+export const stakeholders = pgTable('stakeholders', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   accountId: text('account_id').notNull().references(() => accounts.id),
   parentId: text('parent_id'),
@@ -98,11 +98,11 @@ export const stakeholders = sqliteTable('stakeholders', {
   title: text('title').default(''),
   engagementStatus: text('engagement_status').notNull(),
   areasOfCollaboration: text('areas_of_collaboration').default('[]'),
-  isPriorityFocus: integer('is_priority_focus').default(0),
+  isPriorityFocus: boolean('is_priority_focus').default(false),
   notes: text('notes').default(''),
 })
 
-export const accountActions = sqliteTable('account_actions', {
+export const accountActions = pgTable('account_actions', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   accountId: text('account_id').notNull().references(() => accounts.id),
   description: text('description').notNull(),
@@ -113,7 +113,7 @@ export const accountActions = sqliteTable('account_actions', {
   createdAt: text('created_at').$defaultFn(() => new Date().toISOString()),
 })
 
-export const marketPriorities = sqliteTable('market_priorities', {
+export const marketPriorities = pgTable('market_priorities', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   marketId: text('market_id').notNull().references(() => markets.id),
   year: integer('year').notNull(),
@@ -123,7 +123,7 @@ export const marketPriorities = sqliteTable('market_priorities', {
   sortOrder: integer('sort_order').default(0),
 })
 
-export const marketTeam = sqliteTable('market_team', {
+export const marketTeam = pgTable('market_team', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   marketId: text('market_id').notNull().references(() => markets.id),
   personId: text('person_id').references(() => teamMembers.id),
@@ -134,7 +134,7 @@ export const marketTeam = sqliteTable('market_team', {
 
 // ── Projects tab — delivery extension tables ───────────────────────────────────
 
-export const projectDelivery = sqliteTable('project_delivery', {
+export const projectDelivery = pgTable('project_delivery', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   projectId: text('project_id').notNull().unique().references(() => projects.id),
   internalCode: text('internal_code').notNull().default(''),
@@ -146,14 +146,14 @@ export const projectDelivery = sqliteTable('project_delivery', {
   endDate: text('end_date'),
   projectManagerId: text('project_manager_id').references(() => teamMembers.id),
   clientDeliveryContact: text('client_delivery_contact').notNull().default(''),
-  revenueInvoicedToDateUSD: real('revenue_invoiced_to_date_usd').notNull().default(0),
+  revenueInvoicedToDateUSD: doublePrecision('revenue_invoiced_to_date_usd').notNull().default(0),
   wonDate: text('won_date'),
   deliveryNotes: text('delivery_notes').notNull().default(''),
   createdAt: text('created_at').$defaultFn(() => new Date().toISOString()),
   updatedAt: text('updated_at').$defaultFn(() => new Date().toISOString()),
 })
 
-export const projectTeamAllocation = sqliteTable('project_team_allocation', {
+export const projectTeamAllocation = pgTable('project_team_allocation', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   projectId: text('project_id').notNull().references(() => projects.id),
   teamMemberId: text('team_member_id').notNull().references(() => teamMembers.id),
@@ -169,7 +169,7 @@ export const projectTeamAllocation = sqliteTable('project_team_allocation', {
 
 // ── Team section tables ────────────────────────────────────────────────────────
 
-export const teamMemberFiles = sqliteTable('team_member_files', {
+export const teamMemberFiles = pgTable('team_member_files', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   memberId: text('member_id').notNull().references(() => teamMembers.id, { onDelete: 'cascade' }),
   label: text('label').notNull(), // e.g. "CV – March 2025"
@@ -178,7 +178,7 @@ export const teamMemberFiles = sqliteTable('team_member_files', {
   uploadedAt: text('uploaded_at').$defaultFn(() => new Date().toISOString()),
 })
 
-export const opportunityTeam = sqliteTable('opportunity_team', {
+export const opportunityTeam = pgTable('opportunity_team', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   opportunityId: text('opportunity_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
   teamMemberId: text('team_member_id').notNull().references(() => teamMembers.id, { onDelete: 'cascade' }),
@@ -195,7 +195,7 @@ export const opportunityTeam = sqliteTable('opportunity_team', {
 
 // ── Capabilities module ────────────────────────────────────────────────────────
 
-export const capabilities = sqliteTable('capabilities', {
+export const capabilities = pgTable('capabilities', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   name: text('name').notNull(),
   slug: text('slug').notNull().unique(),
@@ -210,7 +210,7 @@ export const capabilities = sqliteTable('capabilities', {
   updatedAt: text('updated_at').$defaultFn(() => new Date().toISOString()),
 })
 
-export const subCapabilities = sqliteTable('sub_capabilities', {
+export const subCapabilities = pgTable('sub_capabilities', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   capabilityId: text('capability_id').notNull().references(() => capabilities.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
@@ -223,14 +223,14 @@ export const subCapabilities = sqliteTable('sub_capabilities', {
   updatedAt: text('updated_at').$defaultFn(() => new Date().toISOString()),
 })
 
-export const projectCapabilities = sqliteTable('project_capabilities', {
+export const projectCapabilities = pgTable('project_capabilities', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   projectId: text('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
   subCapabilityId: text('sub_capability_id').notNull().references(() => subCapabilities.id, { onDelete: 'cascade' }),
-  isPrimary: integer('is_primary').notNull().default(0), // 1 = primary
+  isPrimary: boolean('is_primary').notNull().default(false),
 })
 
-export const teamMemberCapabilities = sqliteTable('team_member_capabilities', {
+export const teamMemberCapabilities = pgTable('team_member_capabilities', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   teamMemberId: text('team_member_id').notNull().references(() => teamMembers.id, { onDelete: 'cascade' }),
   subCapabilityId: text('sub_capability_id').notNull().references(() => subCapabilities.id, { onDelete: 'cascade' }),
@@ -238,10 +238,9 @@ export const teamMemberCapabilities = sqliteTable('team_member_capabilities', {
   market: text('market'),                               // GeographicMarket[] | null — required for champions (stored as JSON)
   competencyLevel: text('competency_level'),            // 'emerging' | 'proficient' | 'advanced' | 'expert' | null
   notes: text('notes').notNull().default(''),
-  // domainFocus removed in migration 0003 — domain is now intrinsic to the sub-capability record
 })
 
-export const capabilityAssets = sqliteTable('capability_assets', {
+export const capabilityAssets = pgTable('capability_assets', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   capabilityId: text('capability_id').notNull().references(() => capabilities.id, { onDelete: 'cascade' }),
   subCapabilityId: text('sub_capability_id').references(() => subCapabilities.id), // nullable
@@ -256,7 +255,7 @@ export const capabilityAssets = sqliteTable('capability_assets', {
 
 // ─── BD Sprint ────────────────────────────────────────────────────────────────
 
-export const bdSprints = sqliteTable('bd_sprints', {
+export const bdSprints = pgTable('bd_sprints', {
   id:          text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   weekLabel:   text('week_label').notNull(),   // "Week of 30 March 2026"
   weekStart:   text('week_start').notNull(),   // ISO date of Monday
@@ -265,7 +264,7 @@ export const bdSprints = sqliteTable('bd_sprints', {
   completedAt: text('completed_at'),
 })
 
-export const bdSprintItems = sqliteTable('bd_sprint_items', {
+export const bdSprintItems = pgTable('bd_sprint_items', {
   id:        text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   sprintId:  text('sprint_id').notNull().references(() => bdSprints.id),
   projectId: text('project_id').notNull().references(() => projects.id),

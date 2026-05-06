@@ -78,30 +78,30 @@ function parseJson<T>(raw: string, fallback: T): T {
 
 // ── Main check function ───────────────────────────────────────────────────────
 
-export function runDataQualityChecks(): DataQualityReport {
+export async function runDataQualityChecks(): Promise<DataQualityReport> {
   const issues: DataQualityIssue[] = []
 
   // ── Load all data ────────────────────────────────────────────────────────
   // Only load the stages we actually check — active pipeline + won projects
   const relevantStages = [...ACTIVE_STAGES, 'Project Won']
-  const allProjects = db
+  const allProjects = (await db
     .select()
     .from(projects)
     .where(and(eq(projects.archived, false), inArray(projects.stage, relevantStages)))
-    .all()
-  const allTeamMembers = db.select().from(teamMembers).all()
-  const allOpportunityTeam = db.select().from(opportunityTeam).all()
-  const allDelivery = db.select().from(projectDelivery).all()
-  const allAllocations = db.select().from(projectTeamAllocation).all()
-  const allAccounts = db.select().from(accounts).all()
-  const allAccountTeamRows = db.select().from(accountTeam).all()
-  const allFocusAreas = db.select().from(accountFocusAreas).all()
-  const allStakeholders = db.select().from(stakeholders).all()
-  const allCapabilities = db.select().from(capabilities).all()
-  const allSubCaps = db.select().from(subCapabilities).all()
-  const allMemberCaps = db.select().from(teamMemberCapabilities).all()
-  const allProjectCaps = db.select().from(projectCapabilities).all()
-  const allMarkets = db.select().from(markets).all()
+    )
+  const allTeamMembers = (await db.select().from(teamMembers))
+  const allOpportunityTeam = (await db.select().from(opportunityTeam))
+  const allDelivery = (await db.select().from(projectDelivery))
+  const allAllocations = (await db.select().from(projectTeamAllocation))
+  const allAccounts = (await db.select().from(accounts))
+  const allAccountTeamRows = (await db.select().from(accountTeam))
+  const allFocusAreas = (await db.select().from(accountFocusAreas))
+  const allStakeholders = (await db.select().from(stakeholders))
+  const allCapabilities = (await db.select().from(capabilities))
+  const allSubCaps = (await db.select().from(subCapabilities))
+  const allMemberCaps = (await db.select().from(teamMemberCapabilities))
+  const allProjectCaps = (await db.select().from(projectCapabilities))
+  const allMarkets = (await db.select().from(markets))
 
   // ── Build lookup maps ────────────────────────────────────────────────────
   const teamMemberMap = new Map(allTeamMembers.map((m) => [m.id, m]))

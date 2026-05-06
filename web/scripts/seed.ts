@@ -8,8 +8,7 @@
  *   npm run db:seed
  */
 
-import Database from 'better-sqlite3'
-import { drizzle } from 'drizzle-orm/better-sqlite3'
+import { db } from '../src/lib/db'
 import {
   teamMembers,
   markets,
@@ -24,20 +23,17 @@ import {
   projectDelivery,
   projectTeamAllocation,
   opportunityTeam,
+  teamMemberFiles,
+  bdSprints,
+  bdSprintItems,
   capabilities,
   subCapabilities,
   teamMemberCapabilities,
   projectCapabilities,
   capabilityAssets,
 } from '../src/lib/db/schema'
-import path from 'path'
 
-const dbPath = path.join(process.cwd(), 'pipeline.db')
-console.log(`\nSeeding → ${dbPath}\n`)
-
-const sqlite = new Database(dbPath)
-sqlite.pragma('journal_mode = WAL')
-const db = drizzle(sqlite)
+console.log(`\nSeeding → DATABASE_URL\n`)
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -52,34 +48,31 @@ function now(): string {
 // drizzle migrations — run `npm run db:migrate` before seeding.
 // ---------------------------------------------------------------------------
 
-console.log('Clearing existing rows…')
-sqlite.exec(`
-  PRAGMA foreign_keys = OFF;
-
-  DELETE FROM bd_sprint_items;
-  DELETE FROM bd_sprints;
-  DELETE FROM capability_assets;
-  DELETE FROM team_member_capabilities;
-  DELETE FROM project_capabilities;
-  DELETE FROM sub_capabilities;
-  DELETE FROM capabilities;
-  DELETE FROM opportunity_team;
-  DELETE FROM team_member_files;
-  DELETE FROM project_team_allocation;
-  DELETE FROM project_delivery;
-  DELETE FROM market_team;
-  DELETE FROM market_priorities;
-  DELETE FROM account_actions;
-  DELETE FROM stakeholders;
-  DELETE FROM account_focus_areas;
-  DELETE FROM account_team;
-  DELETE FROM accounts;
-  DELETE FROM projects;
-  DELETE FROM markets;
-  DELETE FROM team_members;
-
-  PRAGMA foreign_keys = ON;
-`)
+async function clearAll() {
+  console.log('Clearing existing rows…')
+  // Delete in reverse FK order — children before parents.
+  await db.delete(bdSprintItems)
+  await db.delete(bdSprints)
+  await db.delete(capabilityAssets)
+  await db.delete(teamMemberCapabilities)
+  await db.delete(projectCapabilities)
+  await db.delete(subCapabilities)
+  await db.delete(capabilities)
+  await db.delete(opportunityTeam)
+  await db.delete(teamMemberFiles)
+  await db.delete(projectTeamAllocation)
+  await db.delete(projectDelivery)
+  await db.delete(marketTeam)
+  await db.delete(marketPriorities)
+  await db.delete(accountActions)
+  await db.delete(stakeholders)
+  await db.delete(accountFocusAreas)
+  await db.delete(accountTeam)
+  await db.delete(accounts)
+  await db.delete(projects)
+  await db.delete(markets)
+  await db.delete(teamMembers)
+}
 
 // Tables are created by drizzle migrations; this script only seeds data.
 // Run `npm run db:migrate` before `npm run db:seed`.
@@ -90,6 +83,7 @@ sqlite.exec(`
 // ---------------------------------------------------------------------------
 
 async function seed() {
+  await clearAll()
 
   // ── Team members ────────────────────────────────────────────────────────────
 
@@ -113,14 +107,14 @@ async function seed() {
   ]
 
   for (const m of team) {
-    db.insert(teamMembers).values({
+    await db.insert(teamMembers).values({
       id: m.id,
       name: m.name,
       level: m.level,
       sortOrder: m.sortOrder,
       additionalTitle: m.additionalTitle ?? null,
       baseMarket: m.baseMarket,
-    }).run()
+    })
   }
 
   // ── Markets ─────────────────────────────────────────────────────────────────
@@ -178,7 +172,7 @@ async function seed() {
   ]
 
   for (const m of mkts) {
-    db.insert(markets).values({
+    await db.insert(markets).values({
       id: m.id,
       code: m.code,
       name: m.name,
@@ -187,7 +181,7 @@ async function seed() {
       consultingImplications: m.consultingImplications,
       year: m.year,
       updatedAt: now(),
-    }).run()
+    })
   }
 
   // ── Accounts ─────────────────────────────────────────────────────────────────
@@ -230,7 +224,7 @@ async function seed() {
   ]
 
   for (const a of accts) {
-    db.insert(accounts).values({
+    await db.insert(accounts).values({
       id: a.id,
       marketId: a.marketId,
       name: a.name,
@@ -244,7 +238,7 @@ async function seed() {
       revenuePotential3yrUsd: a.rev3yr,
       createdAt: now(),
       updatedAt: now(),
-    }).run()
+    })
   }
 
   // ── Account team assignments ─────────────────────────────────────────────────
@@ -262,7 +256,7 @@ async function seed() {
   ]
 
   for (const r of accountTeamRows) {
-    db.insert(accountTeam).values(r).run()
+    await db.insert(accountTeam).values(r)
   }
 
   // ── Account focus areas ──────────────────────────────────────────────────────
@@ -279,7 +273,7 @@ async function seed() {
   ]
 
   for (const f of focusAreas) {
-    db.insert(accountFocusAreas).values(f).run()
+    await db.insert(accountFocusAreas).values(f)
   }
 
   // ── Stakeholders ─────────────────────────────────────────────────────────────
@@ -289,42 +283,42 @@ async function seed() {
     {
       id: 'sh-d-npa-1', accountId: 'acc-d-npa', parentId: null,
       name: 'Abdullah Al-Farsi', title: 'Chief Executive Officer',
-      engagementStatus: 'invested', isPriorityFocus: 1,
+      engagementStatus: 'invested', isPriorityFocus: true,
       areasOfCollaboration: JSON.stringify(['Healthcare Financing', 'Strategic Direction']),
       notes: 'Primary sponsor; strong champion for reform. Responsive to strategic advisory.'
     },
     {
       id: 'sh-d-npa-2', accountId: 'acc-d-npa', parentId: 'sh-d-npa-1',
       name: 'Hessa Al-Tamimi', title: 'Chief Financial Officer',
-      engagementStatus: 'not_engaged', isPriorityFocus: 0,
+      engagementStatus: 'not_engaged', isPriorityFocus: false,
       areasOfCollaboration: JSON.stringify(['Budget Planning']),
       notes: 'Limited engagement to date; prioritise introductory meeting.'
     },
     {
       id: 'sh-d-npa-3', accountId: 'acc-d-npa', parentId: 'sh-d-npa-1',
       name: 'Dr. Rania Hamdan', title: 'Chief Strategy Officer',
-      engagementStatus: 'engaged', isPriorityFocus: 1,
+      engagementStatus: 'engaged', isPriorityFocus: true,
       areasOfCollaboration: JSON.stringify(['Benefit Design', 'Reform Programme']),
       notes: 'Day-to-day counterpart on reform workstreams. Strong working relationship.'
     },
     {
       id: 'sh-d-npa-4', accountId: 'acc-d-npa', parentId: 'sh-d-npa-3',
       name: 'Majed Al-Sulaiman', title: 'Director of Provider Networks',
-      engagementStatus: 'engaged', isPriorityFocus: 0,
+      engagementStatus: 'engaged', isPriorityFocus: false,
       areasOfCollaboration: JSON.stringify(['Provider Contracting', 'Network Design']),
       notes: 'Technical counterpart for provider payment work.'
     },
     {
       id: 'sh-d-npa-5', accountId: 'acc-d-npa', parentId: 'sh-d-npa-3',
       name: 'Nour Al-Rashid', title: 'Head of Actuarial',
-      engagementStatus: 'not_engaged', isPriorityFocus: 0,
+      engagementStatus: 'not_engaged', isPriorityFocus: false,
       areasOfCollaboration: JSON.stringify([]),
       notes: 'Key technical stakeholder for financing modelling; not yet engaged.'
     },
   ]
 
   for (const s of stakeholderRows) {
-    db.insert(stakeholders).values({
+    await db.insert(stakeholders).values({
       id: s.id,
       accountId: s.accountId,
       parentId: s.parentId,
@@ -334,7 +328,7 @@ async function seed() {
       areasOfCollaboration: s.areasOfCollaboration,
       isPriorityFocus: s.isPriorityFocus,
       notes: s.notes,
-    }).run()
+    })
   }
 
   // ── Account actions ──────────────────────────────────────────────────────────
@@ -348,7 +342,7 @@ async function seed() {
   ]
 
   for (const a of actions) {
-    db.insert(accountActions).values({
+    await db.insert(accountActions).values({
       id: a.id,
       accountId: a.accountId,
       description: a.description,
@@ -357,7 +351,7 @@ async function seed() {
       targetDate: a.targetDate,
       status: a.status,
       createdAt: now(),
-    }).run()
+    })
   }
 
   // ── Market priorities ────────────────────────────────────────────────────────
@@ -374,7 +368,7 @@ async function seed() {
   ]
 
   for (const p of priorities) {
-    db.insert(marketPriorities).values(p).run()
+    await db.insert(marketPriorities).values(p)
   }
 
   // ── Market team ──────────────────────────────────────────────────────────────
@@ -389,7 +383,7 @@ async function seed() {
   ]
 
   for (const m of mktTeam) {
-    db.insert(marketTeam).values(m).run()
+    await db.insert(marketTeam).values(m)
   }
 
   // ── Pipeline opportunities ───────────────────────────────────────────────────
@@ -731,7 +725,7 @@ async function seed() {
   ]
 
   for (const o of opps) {
-    db.insert(projects).values({
+    await db.insert(projects).values({
       id: o.id,
       name: o.name,
       client: o.client,
@@ -754,7 +748,7 @@ async function seed() {
       rfpSubmissionDate: o.rfpSubmission ?? null,
       createdAt: now(),
       updatedAt: now(),
-    }).run()
+    })
   }
 
   // ── Opportunity team ─────────────────────────────────────────────────────────
@@ -834,7 +828,7 @@ async function seed() {
   ]
 
   for (const ot of oppTeam) {
-    db.insert(opportunityTeam).values({
+    await db.insert(opportunityTeam).values({
       id: ot.id,
       opportunityId: ot.oppId,
       teamMemberId: ot.memberId,
@@ -843,7 +837,7 @@ async function seed() {
       startDate: ot.start ?? null,
       endDate: ot.end ?? null,
       createdAt: now(),
-    }).run()
+    })
   }
 
   // ── Project delivery (for won projects) ─────────────────────────────────────
@@ -916,7 +910,7 @@ async function seed() {
   ]
 
   for (const d of deliveries) {
-    db.insert(projectDelivery).values({
+    await db.insert(projectDelivery).values({
       id: d.id,
       projectId: d.projectId,
       internalCode: d.internalCode,
@@ -931,7 +925,7 @@ async function seed() {
       deliveryNotes: '',
       createdAt: now(),
       updatedAt: now(),
-    }).run()
+    })
   }
 
   // ── Project team allocations (for in-progress delivery projects) ─────────────
@@ -984,7 +978,7 @@ async function seed() {
   ]
 
   for (const a of allocations) {
-    db.insert(projectTeamAllocation).values({
+    await db.insert(projectTeamAllocation).values({
       id: a.id,
       projectId: a.projectId,
       teamMemberId: a.memberId,
@@ -993,7 +987,7 @@ async function seed() {
       startDate: a.start,
       endDate: a.end,
       createdAt: now(),
-    }).run()
+    })
   }
 
   // ── Capabilities taxonomy ──────────────────────────────────────────────────
@@ -1008,7 +1002,7 @@ async function seed() {
   ]
 
   for (const c of caps) {
-    db.insert(capabilities).values({
+    await db.insert(capabilities).values({
       id: c.id,
       name: c.name,
       slug: c.slug,
@@ -1019,7 +1013,7 @@ async function seed() {
       leadId: c.leadId,
       createdAt: now(),
       updatedAt: now(),
-    }).run()
+    })
   }
 
   const subs = [
@@ -1056,7 +1050,7 @@ async function seed() {
   ]
 
   for (const s of subs) {
-    db.insert(subCapabilities).values({
+    await db.insert(subCapabilities).values({
       id: s.id,
       capabilityId: s.capId,
       name: s.name,
@@ -1065,7 +1059,7 @@ async function seed() {
       sortOrder: s.sortOrder,
       createdAt: now(),
       updatedAt: now(),
-    }).run()
+    })
   }
 
   // ── Team member capability mappings ───────────────────────────────────────
@@ -1166,7 +1160,7 @@ async function seed() {
   ]
 
   for (const t of tmCaps) {
-    db.insert(teamMemberCapabilities).values({
+    await db.insert(teamMemberCapabilities).values({
       id: t.id,
       teamMemberId: t.memberId,
       subCapabilityId: t.subId,
@@ -1174,7 +1168,7 @@ async function seed() {
       market: t.market ? JSON.stringify(t.market) : null,
       competencyLevel: t.level ?? null,
       notes: t.notes ?? '',
-    }).run()
+    })
   }
 
   // ── Project capability tags ────────────────────────────────────────────────
@@ -1266,12 +1260,12 @@ async function seed() {
   ]
 
   for (const p of projCaps) {
-    db.insert(projectCapabilities).values({
+    await db.insert(projectCapabilities).values({
       id: p.id,
       projectId: p.projectId,
       subCapabilityId: p.subId,
-      isPrimary: p.isPrimary ? 1 : 0,
-    }).run()
+      isPrimary: p.isPrimary,
+    })
   }
 
   // ── Capability assets ──────────────────────────────────────────────────────
@@ -1313,7 +1307,7 @@ async function seed() {
   ]
 
   for (const a of assets) {
-    db.insert(capabilityAssets).values({
+    await db.insert(capabilityAssets).values({
       id: a.id,
       capabilityId: a.capId,
       subCapabilityId: a.subId ?? null,
@@ -1324,7 +1318,7 @@ async function seed() {
       uploadedById: a.uploadedById ?? null,
       createdAt: now(),
       updatedAt: now(),
-    }).run()
+    })
   }
 
   console.log('\n✅  Demo database seeded successfully.')
@@ -1337,7 +1331,9 @@ async function seed() {
   console.log(`              ${tmCaps.length} team mappings, ${projCaps.length} project tags, ${assets.length} assets`)
   console.log('')
 
-  sqlite.close()
 }
 
-seed()
+seed().then(() => process.exit(0)).catch((err) => {
+  console.error(err)
+  process.exit(1)
+})

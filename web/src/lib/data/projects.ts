@@ -54,11 +54,11 @@ function rowToMember(row: typeof teamMembers.$inferSelect): TeamMember {
 // ── Public API ─────────────────────────────────────────────────────────────────
 
 export async function getActiveProjects(): Promise<ActiveProject[]> {
-  const rows = db
+  const rows = (await db
     .select()
     .from(projectsTable)
     .where(and(eq(projectsTable.stage, 'Project Won'), eq(projectsTable.archived, false)))
-    .all()
+    )
 
   if (rows.length === 0) return []
 
@@ -66,15 +66,15 @@ export async function getActiveProjects(): Promise<ActiveProject[]> {
   const ids = enriched.map((p) => p.id)
 
   // Fetch delivery rows
-  const deliveryRows = db
+  const deliveryRows = (await db
     .select()
     .from(projectDelivery)
     .where(inArray(projectDelivery.projectId, ids))
-    .all()
+    )
   const deliveryMap = new Map(deliveryRows.map((r) => [r.projectId, rowToDelivery(r)]))
 
   // Fetch all team allocations + member join
-  const allocationRows = db
+  const allocationRows = (await db
     .select({
       id: projectTeamAllocation.id,
       projectId: projectTeamAllocation.projectId,
@@ -90,7 +90,7 @@ export async function getActiveProjects(): Promise<ActiveProject[]> {
     .from(projectTeamAllocation)
     .innerJoin(teamMembers, eq(projectTeamAllocation.teamMemberId, teamMembers.id))
     .where(inArray(projectTeamAllocation.projectId, ids))
-    .all()
+    )
 
   const allocationMap = new Map<string, ProjectTeamAllocation[]>()
   for (const r of allocationRows) {
@@ -111,10 +111,10 @@ export async function getActiveProjects(): Promise<ActiveProject[]> {
   }
 
   // Fetch only the columns needed for PM lookup
-  const allMembers = db
+  const allMembers = (await db
     .select({ id: teamMembers.id, name: teamMembers.name, level: teamMembers.level, sortOrder: teamMembers.sortOrder })
     .from(teamMembers)
-    .all()
+    )
   const memberMap = new Map(allMembers.map((m) => [m.id, rowToMember(m)]))
 
   return enriched.map((p) => {
@@ -130,23 +130,23 @@ export async function getActiveProjects(): Promise<ActiveProject[]> {
 }
 
 export async function getProjectWithDelivery(id: string): Promise<ActiveProject | null> {
-  const row = db
+  const row = (await db
     .select()
     .from(projectsTable)
     .where(and(eq(projectsTable.id, id), eq(projectsTable.stage, 'Project Won')))
-    .get()
+    )[0]
   if (!row) return null
 
   const enriched = enrichProjects([rowToRaw(row)])[0]
 
-  const deliveryRow = db
+  const deliveryRow = (await db
     .select()
     .from(projectDelivery)
     .where(eq(projectDelivery.projectId, id))
-    .get()
+    )[0]
   const delivery = deliveryRow ? rowToDelivery(deliveryRow) : DEFAULT_DELIVERY(id)
 
-  const allocationRows = db
+  const allocationRows = (await db
     .select({
       id: projectTeamAllocation.id,
       projectId: projectTeamAllocation.projectId,
@@ -162,7 +162,7 @@ export async function getProjectWithDelivery(id: string): Promise<ActiveProject 
     .from(projectTeamAllocation)
     .innerJoin(teamMembers, eq(projectTeamAllocation.teamMemberId, teamMembers.id))
     .where(eq(projectTeamAllocation.projectId, id))
-    .all()
+    )
 
   const team: ProjectTeamAllocation[] = allocationRows.map((r) => ({
     id: r.id,
@@ -184,7 +184,7 @@ export async function getProjectWithDelivery(id: string): Promise<ActiveProject 
     if (fromTeam) {
       pm = { id: fromTeam.teamMemberId, name: fromTeam.memberName, level: fromTeam.memberLevel as TeamMember['level'], sortOrder: 0 }
     } else {
-      const pmRow = db.select().from(teamMembers).where(eq(teamMembers.id, delivery.projectManagerId)).get()
+      const pmRow = (await db.select().from(teamMembers).where(eq(teamMembers.id, delivery.projectManagerId)))[0]
       pm = pmRow ? rowToMember(pmRow) : null
     }
   }
@@ -193,11 +193,11 @@ export async function getProjectWithDelivery(id: string): Promise<ActiveProject 
 }
 
 export async function getInProgressCount(): Promise<number> {
-  const result = db
+  const result = (await db
     .select({ count: sql<number>`count(*)` })
     .from(projectDelivery)
     .where(eq(projectDelivery.deliveryStatus, 'In Progress'))
-    .get()
+    )[0]
   return result?.count ?? 0
 }
 
@@ -227,16 +227,16 @@ export async function getProjectsKPIs(): Promise<ProjectsKPIs> {
 
 // For the member picker — total allocation per person across all active projects
 export async function getMemberAllocations(): Promise<Map<string, number>> {
-  const ids = db
+  const ids = (await db
     .select({ id: projectsTable.id })
     .from(projectsTable)
     .where(and(eq(projectsTable.stage, 'Project Won'), eq(projectsTable.archived, false)))
-    .all()
+    )
     .map((r) => r.id)
 
   if (ids.length === 0) return new Map()
 
-  const rows = db
+  const rows = (await db
     .select({
       teamMemberId: projectTeamAllocation.teamMemberId,
       total: sql<number>`sum(allocation_pct)`,
@@ -244,7 +244,7 @@ export async function getMemberAllocations(): Promise<Map<string, number>> {
     .from(projectTeamAllocation)
     .where(inArray(projectTeamAllocation.projectId, ids))
     .groupBy(projectTeamAllocation.teamMemberId)
-    .all()
+    )
 
   return new Map(rows.map((r) => [r.teamMemberId, r.total]))
 }

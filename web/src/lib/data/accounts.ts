@@ -23,39 +23,39 @@ function parseAccount(raw: typeof accounts.$inferSelect): Account {
 }
 
 export async function getAccounts(): Promise<Account[]> {
-  const rows = db.select().from(accounts).all()
+  const rows = (await db.select().from(accounts))
   return rows.map(parseAccount)
 }
 
 export async function getAccountsByMarket(marketCode: string): Promise<Account[]> {
-  const rows = db
+  const rows = (await db
     .select({ account: accounts })
     .from(accounts)
     .innerJoin(markets, eq(accounts.marketId, markets.id))
     .where(eq(markets.code, marketCode.toUpperCase()))
-    .all()
+    )
   return rows.map((r) => parseAccount(r.account))
 }
 
 export async function getAccountById(id: string): Promise<Account | null> {
-  const row = db.select().from(accounts).where(eq(accounts.id, id)).get()
+  const row = (await db.select().from(accounts).where(eq(accounts.id, id)))[0]
   return row ? parseAccount(row) : null
 }
 
 export async function getAccountDetail(id: string): Promise<AccountDetail | null> {
-  const row = db
+  const row = (await db
     .select({ account: accounts, market: markets })
     .from(accounts)
     .innerJoin(markets, eq(accounts.marketId, markets.id))
     .where(eq(accounts.id, id))
-    .get()
+    )[0]
 
   if (!row) return null
 
-  const teamRows = db.select().from(accountTeam).where(eq(accountTeam.accountId, id)).orderBy(asc(accountTeam.sortOrder)).all()
-  const focusRows = db.select().from(accountFocusAreas).where(eq(accountFocusAreas.accountId, id)).orderBy(asc(accountFocusAreas.sortOrder)).all()
-  const stakeholderRows = db.select().from(stakeholders).where(eq(stakeholders.accountId, id)).all()
-  const actionRows = db.select().from(accountActions).where(eq(accountActions.accountId, id)).orderBy(asc(accountActions.createdAt)).all()
+  const teamRows = (await db.select().from(accountTeam).where(eq(accountTeam.accountId, id)).orderBy(asc(accountTeam.sortOrder)))
+  const focusRows = (await db.select().from(accountFocusAreas).where(eq(accountFocusAreas.accountId, id)).orderBy(asc(accountFocusAreas.sortOrder)))
+  const stakeholderRows = (await db.select().from(stakeholders).where(eq(stakeholders.accountId, id)))
+  const actionRows = (await db.select().from(accountActions).where(eq(accountActions.accountId, id)).orderBy(asc(accountActions.createdAt)))
 
   return {
     ...parseAccount(row.account),
@@ -100,12 +100,12 @@ export async function getAccountDetail(id: string): Promise<AccountDetail | null
 }
 
 export async function getMarketPriorities(marketId: string): Promise<MarketPriority[]> {
-  const rows = db
+  const rows = (await db
     .select()
     .from(marketPriorities)
     .where(eq(marketPriorities.marketId, marketId))
     .orderBy(asc(marketPriorities.sortOrder))
-    .all()
+    )
   return rows.map((r) => ({
     id: r.id,
     marketId: r.marketId,
@@ -118,11 +118,11 @@ export async function getMarketPriorities(marketId: string): Promise<MarketPrior
 }
 
 export async function getTeamMembers(): Promise<TeamMember[]> {
-  const rows = db
+  const rows = (await db
     .select({ id: teamMembers.id, name: teamMembers.name, level: teamMembers.level, sortOrder: teamMembers.sortOrder })
     .from(teamMembers)
     .orderBy(asc(teamMembers.sortOrder))
-    .all()
+    )
   return rows.map((r) => ({
     id: r.id,
     name: r.name,

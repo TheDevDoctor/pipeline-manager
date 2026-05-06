@@ -48,7 +48,7 @@ export async function POST(): Promise<Response> {
     )
 
     // ── Derive "This Week's Movements" via raw query for createdAt/updatedAt ──
-    const rawRows = db
+    const rawRows = (await db
       .select({
         id: projectsTable.id,
         client: projectsTable.client,
@@ -58,7 +58,7 @@ export async function POST(): Promise<Response> {
         updatedAt: projectsTable.updatedAt,
       })
       .from(projectsTable)
-      .all()
+      )
 
     const oneWeekAgoIso = oneWeekAgo.toISOString()
 

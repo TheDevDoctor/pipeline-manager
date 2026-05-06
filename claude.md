@@ -22,7 +22,7 @@ A centralised web-based dashboard for tracking a strategy practice's project pip
 | Animation | Framer Motion | Spring physics, layoutId transitions, performant micro-interactions |
 | Icons | Phosphor Icons | Consistent, comprehensive, clean icon set |
 | Charts | Recharts | Composable, accessible data visualisation |
-| Database | SQLite via Drizzle ORM | File-based, zero-config, schema-typed |
+| Database | Postgres (RDS-compatible) via Drizzle ORM | Hosted on Neon for the demo; same connection-string shape as AWS RDS, so production migration is a `DATABASE_URL` swap |
 | Deployment | Vercel | Native Next.js support, preview deployments |
 
 ---
@@ -151,13 +151,14 @@ Won projects that have started delivery move to the **Projects** section, not th
 
 ```bash
 cd web
+cp .env.example .env.local  # then fill in DATABASE_URL (Neon unpooled URL for migrations)
 npm install
 npm run db:migrate          # apply schema
 npm run db:seed             # populate with demo data
 npm run dev                 # http://localhost:3000
 ```
 
-The SQLite file `web/pipeline.db` ships with the repo, pre-seeded — `db:migrate` and `db:seed` are only needed for a clean rebuild.
+`DATABASE_URL` must be set before any DB command. Use Neon's **unpooled** connection string for `db:migrate` and the **pooled** URL on Vercel runtime — the postgres client is configured with `prepare: false` so the same value works for both, but pgbouncer-pooled URLs reject `db:migrate`'s prepared-statement DDL.
 
 ---
 

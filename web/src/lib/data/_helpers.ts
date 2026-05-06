@@ -8,13 +8,12 @@ import { eq, and, ne } from 'drizzle-orm'
  * Wrapped with React cache() so repeated calls within the same RSC render pass share
  * a single DB round-trip instead of re-querying.
  */
-export const getWonProjectIds = cache((): string[] => {
-  return db
+export const getWonProjectIds = cache(async (): Promise<string[]> => {
+  const rows = await db
     .select({ id: projectsTable.id })
     .from(projectsTable)
     .where(and(eq(projectsTable.stage, 'Project Won'), eq(projectsTable.archived, false)))
-    .all()
-    .map((r) => r.id)
+  return rows.map((r) => r.id)
 })
 
 /** WHERE condition for active (non-exit, non-archived) pipeline opportunities */

@@ -65,16 +65,16 @@ function sumForwardRevenue(revenueFixedJson: string, practiceRevenueSharePct: nu
  * Batches opportunityTeam + projectTeamAllocation for a set of member IDs.
  * Used internally to derive platformProjectCount without N+1 queries.
  */
-function buildMemberProjectMap(memberIds: string[]): Map<string, Set<string>> {
+async function buildMemberProjectMap(memberIds: string[]): Promise<Map<string, Set<string>>> {
   const map = new Map<string, Set<string>>()
   if (memberIds.length === 0) return map
 
   // Opportunity team memberships
-  const oppRows = db
+  const oppRows = (await db
     .select({ teamMemberId: oppTeamTable.teamMemberId, projectId: oppTeamTable.opportunityId })
     .from(oppTeamTable)
     .where(inArray(oppTeamTable.teamMemberId, memberIds))
-    .all()
+    )
 
   for (const r of oppRows) {
     const set = map.get(r.teamMemberId) ?? new Set()
@@ -83,11 +83,11 @@ function buildMemberProjectMap(memberIds: string[]): Map<string, Set<string>> {
   }
 
   // Project team allocations
-  const allocRows = db
+  const allocRows = (await db
     .select({ teamMemberId: projAllocTable.teamMemberId, projectId: projAllocTable.projectId })
     .from(projAllocTable)
     .where(inArray(projAllocTable.teamMemberId, memberIds))
-    .all()
+    )
 
   for (const r of allocRows) {
     const set = map.get(r.teamMemberId) ?? new Set()
@@ -105,16 +105,16 @@ function buildMemberProjectMap(memberIds: string[]): Map<string, Set<string>> {
  * Used by: /capabilities index page
  */
 export async function getCapabilities(): Promise<CapabilityWithMetrics[]> {
-  // Load all data in parallel (.all() is synchronous; the async wrapper is for RSC compatibility)
-  const caps = db.select().from(capsTable).orderBy(asc(capsTable.sortOrder)).all()
+  // Load all data — postgres-js queries are async; await each chain.
+  const caps = (await db.select().from(capsTable).orderBy(asc(capsTable.sortOrder)))
   if (caps.length === 0) return []
 
-  const subs = db.select().from(subCapsTable).orderBy(asc(subCapsTable.sortOrder)).all()
+  const subs = (await db.select().from(subCapsTable).orderBy(asc(subCapsTable.sortOrder)))
   const subIds = subs.map((s) => s.id)
 
   // All project capability tags with project stage/archived/revenue info
   const projCapRows = subIds.length
-    ? db
+    ? (await db
         .select({
           id:            projCapsTable.id,
           projectId:     projCapsTable.projectId,
@@ -128,20 +128,20 @@ export async function getCapabilities(): Promise<CapabilityWithMetrics[]> {
         .from(projCapsTable)
         .innerJoin(projectsTable, eq(projCapsTable.projectId, projectsTable.id))
         .where(inArray(projCapsTable.subCapabilityId, subIds))
-        .all()
+        )
     : []
 
   // All team member capability mappings (only fields needed for index page metrics)
   const tmCapRows = subIds.length
-    ? db
+    ? (await db
         .select({ teamMemberId: tmCapsTable.teamMemberId, subCapId: tmCapsTable.subCapabilityId })
         .from(tmCapsTable)
         .where(inArray(tmCapsTable.subCapabilityId, subIds))
-        .all()
+        )
     : []
 
   // Asset counts per capability
-  const assetRows = db.select({ capId: assetsTable.capabilityId }).from(assetsTable).all()
+  const assetRows = (await db.select({ capId: assetsTable.capabilityId }).from(assetsTable))
 
   // Build sub-cap lookup by capabilityId
   const subsByCapId = new Map<string, typeof subs>()
@@ -180,7 +180,7 @@ export async function getCapabilities(): Promise<CapabilityWithMetrics[]> {
   }
 
   // Won project IDs — needed for revenue calcs below
-  const wonIds = new Set(getWonProjectIds())
+  const wonIds = new Set(await getWonProjectIds())
 
   // Revenue per sub-cap from Won projects (forward-looking, deduped per project per sub-cap)
   const revenueBySubId = new Map<string, number>()
@@ -279,21 +279,21 @@ export async function getCapabilities(): Promise<CapabilityWithMetrics[]> {
  * Used by: /capabilities/[slug] detail page
  */
 export async function getCapabilityBySlug(slug: string): Promise<CapabilityDetail | null> {
-  const cap = db.select().from(capsTable).where(eq(capsTable.slug, slug)).get()
+  const cap = (await db.select().from(capsTable).where(eq(capsTable.slug, slug)))[0]
   if (!cap) return null
 
-  const subs = db
+  const subs = (await db
     .select()
     .from(subCapsTable)
     .where(eq(subCapsTable.capabilityId, cap.id))
     .orderBy(asc(subCapsTable.sortOrder))
-    .all()
+    )
 
   const subIds = subs.map((s) => s.id)
 
   // Tagged projects (with project detail)
   const projCapRows = subIds.length
-    ? db
+    ? (await db
         .select({
           pcId:         projCapsTable.id,
           projectId:    projCapsTable.projectId,
@@ -310,12 +310,12 @@ export async function getCapabilityBySlug(slug: string): Promise<CapabilityDetai
         .from(projCapsTable)
         .innerJoin(projectsTable, eq(projCapsTable.projectId, projectsTable.id))
         .where(and(inArray(projCapsTable.subCapabilityId, subIds), eq(projectsTable.archived, false)))
-        .all()
+        )
     : []
 
   // Team member capability mappings
   const tmCapRows = subIds.length
-    ? db
+    ? (await db
         .select({
           id:              tmCapsTable.id,
           memberId:        tmCapsTable.teamMemberId,
@@ -329,23 +329,23 @@ export async function getCapabilityBySlug(slug: string): Promise<CapabilityDetai
         .from(tmCapsTable)
         .innerJoin(teamMembers, eq(tmCapsTable.teamMemberId, teamMembers.id))
         .where(inArray(tmCapsTable.subCapabilityId, subIds))
-        .all()
+        )
     : []
 
   // Assets
-  const assetRows = db
+  const assetRows = (await db
     .select()
     .from(assetsTable)
     .where(eq(assetsTable.capabilityId, cap.id))
     .orderBy(asc(assetsTable.createdAt))
-    .all()
+    )
 
   // All team members (for the add-team-member form on the capability page)
-  const allTeamMemberRows = db
+  const allTeamMemberRows = (await db
     .select({ id: teamMembers.id, name: teamMembers.name })
     .from(teamMembers)
     .orderBy(asc(teamMembers.sortOrder))
-    .all()
+    )
 
   // Sub-cap name lookup
   const subNameMap = new Map(subs.map((s) => [s.id, s.name]))
@@ -377,10 +377,10 @@ export async function getCapabilityBySlug(slug: string): Promise<CapabilityDetai
 
   // Batch load member → project sets (opportunityTeam + projectTeamAllocation)
   const memberIds = [...new Set(tmCapRows.map((r) => r.memberId))]
-  const memberProjectMap = buildMemberProjectMap(memberIds)
+  const memberProjectMap = await buildMemberProjectMap(memberIds)
 
   const EXIT_STAGES = new Set(['Project Won', 'Project Lost', 'RfP Delayed/Cancelled'])
-  const wonIds = new Set(getWonProjectIds())
+  const wonIds = new Set(await getWonProjectIds())
 
   // Derived metrics
   const activePipelineCount = new Set(
@@ -474,7 +474,7 @@ export async function getCapabilityBySlug(slug: string): Promise<CapabilityDetai
       client:            r.client,
       location:          r.location,
       stage:             r.stage,
-      isPrimary:         r.isPrimary === 1,
+      isPrimary:         r.isPrimary,
       subCapabilityId:   r.subCapId,
       subCapabilityName: subNameMap.get(r.subCapId) ?? '',
     })
@@ -563,18 +563,18 @@ export async function getCapabilityBySlug(slug: string): Promise<CapabilityDetai
  * Used by: /capabilities/[slug]/[subSlug] detail page
  */
 export async function getSubCapabilityBySlug(subSlug: string): Promise<SubCapabilityDetail | null> {
-  const sub = db
+  const sub = (await db
     .select()
     .from(subCapsTable)
     .where(eq(subCapsTable.slug, subSlug))
-    .get()
+    )[0]
   if (!sub) return null
 
-  const cap = db.select().from(capsTable).where(eq(capsTable.id, sub.capabilityId)).get()
+  const cap = (await db.select().from(capsTable).where(eq(capsTable.id, sub.capabilityId)))[0]
   if (!cap) return null
 
   // Tagged projects (non-archived)
-  const projCapRows = db
+  const projCapRows = (await db
     .select({
       projectId:    projCapsTable.projectId,
       isPrimary:    projCapsTable.isPrimary,
@@ -589,10 +589,10 @@ export async function getSubCapabilityBySlug(subSlug: string): Promise<SubCapabi
     .from(projCapsTable)
     .innerJoin(projectsTable, eq(projCapsTable.projectId, projectsTable.id))
     .where(and(eq(projCapsTable.subCapabilityId, sub.id), eq(projectsTable.archived, false)))
-    .all()
+    )
 
   // Team member mappings
-  const tmCapRows = db
+  const tmCapRows = (await db
     .select({
       id:              tmCapsTable.id,
       memberId:        tmCapsTable.teamMemberId,
@@ -605,14 +605,14 @@ export async function getSubCapabilityBySlug(subSlug: string): Promise<SubCapabi
     .from(tmCapsTable)
     .innerJoin(teamMembers, eq(tmCapsTable.teamMemberId, teamMembers.id))
     .where(eq(tmCapsTable.subCapabilityId, sub.id))
-    .all()
+    )
 
   // All team members (for add-member dropdown)
-  const allTeamMemberRows = db
+  const allTeamMemberRows = (await db
     .select({ id: teamMembers.id, name: teamMembers.name })
     .from(teamMembers)
     .orderBy(asc(teamMembers.sortOrder))
-    .all()
+    )
 
   const EXIT_STAGES_SUB = new Set(['Project Won', 'Project Lost', 'RfP Delayed/Cancelled'])
 
@@ -636,7 +636,7 @@ export async function getSubCapabilityBySlug(subSlug: string): Promise<SubCapabi
 
   // platformProjectCount per team member
   const memberIds = [...new Set(tmCapRows.map((r) => r.memberId))]
-  const memberProjectMap = buildMemberProjectMap(memberIds)
+  const memberProjectMap = await buildMemberProjectMap(memberIds)
   const subCapProjectIds = new Set(projCapRows.map((r) => r.projectId))
 
   const COMPETENCY_LEVEL_RANK: Record<string, number> = {
@@ -677,7 +677,7 @@ export async function getSubCapabilityBySlug(subSlug: string): Promise<SubCapabi
     client:            r.client,
     location:          r.location,
     stage:             r.stage,
-    isPrimary:         r.isPrimary === 1,
+    isPrimary:         r.isPrimary,
     subCapabilityId:   sub.id,
     subCapabilityName: sub.name,
   }))
@@ -714,7 +714,7 @@ export async function getSubCapabilityBySlug(subSlug: string): Promise<SubCapabi
  * Used by: /team/[id] detail page and edit page
  */
 export async function getTeamMemberCapabilities(teamMemberId: string): Promise<TeamMemberCapabilityDetail[]> {
-  const rows = db
+  const rows = (await db
     .select({
       id:              tmCapsTable.id,
       subCapId:        tmCapsTable.subCapabilityId,
@@ -729,24 +729,24 @@ export async function getTeamMemberCapabilities(teamMemberId: string): Promise<T
     .from(tmCapsTable)
     .innerJoin(subCapsTable, eq(tmCapsTable.subCapabilityId, subCapsTable.id))
     .where(eq(tmCapsTable.teamMemberId, teamMemberId))
-    .all()
+    )
 
   if (rows.length === 0) return []
 
   const capIds = [...new Set(rows.map((r) => r.capId))]
-  const capRows = db
+  const capRows = (await db
     .select({ id: capsTable.id, name: capsTable.name, slug: capsTable.slug })
     .from(capsTable)
     .where(inArray(capsTable.id, capIds))
-    .all()
+    )
   const capMap = new Map(capRows.map((c) => [c.id, c]))
 
   // Fetch the member's own name once
-  const memberRow = db
+  const memberRow = (await db
     .select({ name: teamMembers.name })
     .from(teamMembers)
     .where(eq(teamMembers.id, teamMemberId))
-    .get()
+    )[0]
   const memberName = memberRow?.name ?? ''
 
   // ── platformProjectCount derivation (batched, no N+1) ──────────────────────
@@ -754,11 +754,11 @@ export async function getTeamMemberCapabilities(teamMemberId: string): Promise<T
 
   // Projects tagged to each sub-cap
   const projCapRows = subCapIds.length
-    ? db
+    ? (await db
         .select({ subCapId: projCapsTable.subCapabilityId, projectId: projCapsTable.projectId })
         .from(projCapsTable)
         .where(inArray(projCapsTable.subCapabilityId, subCapIds))
-        .all()
+        )
     : []
 
   const projsBySubCapId = new Map<string, Set<string>>()
@@ -769,7 +769,7 @@ export async function getTeamMemberCapabilities(teamMemberId: string): Promise<T
   }
 
   // This member's project IDs from opportunityTeam + projectTeamAllocation
-  const memberProjectMap = buildMemberProjectMap([teamMemberId])
+  const memberProjectMap = await buildMemberProjectMap([teamMemberId])
   const memberProjectIds = memberProjectMap.get(teamMemberId) ?? new Set<string>()
 
   return rows.map((r) => {
@@ -808,7 +808,7 @@ export async function getProjectCapabilities(projectId: string): Promise<{
   capabilitySlug:    string
   isPrimary:         boolean
 }[]> {
-  const rows = db
+  const rows = (await db
     .select({
       subCapId:    projCapsTable.subCapabilityId,
       isPrimary:   projCapsTable.isPrimary,
@@ -818,20 +818,20 @@ export async function getProjectCapabilities(projectId: string): Promise<{
     .from(projCapsTable)
     .innerJoin(subCapsTable, eq(projCapsTable.subCapabilityId, subCapsTable.id))
     .where(eq(projCapsTable.projectId, projectId))
-    .all()
+    )
 
   if (rows.length === 0) return []
 
   const capIds = [...new Set(rows.map((r) => r.capId))]
-  const capRows = db
+  const capRows = (await db
     .select({ id: capsTable.id, name: capsTable.name, slug: capsTable.slug })
     .from(capsTable)
     .where(inArray(capsTable.id, capIds))
-    .all()
+    )
   const capMap = new Map(capRows.map((c) => [c.id, c]))
 
   return rows
-    .sort((a, b) => (b.isPrimary ?? 0) - (a.isPrimary ?? 0))
+    .sort((a, b) => (b.isPrimary ? 1 : 0) - (a.isPrimary ? 1 : 0))
     .map((r) => {
       const cap = capMap.get(r.capId)
       return {
@@ -840,7 +840,7 @@ export async function getProjectCapabilities(projectId: string): Promise<{
         capabilityId:      r.capId,
         capabilityName:    cap?.name ?? '',
         capabilitySlug:    cap?.slug ?? '',
-        isPrimary:         r.isPrimary === 1,
+        isPrimary:         r.isPrimary,
       }
     })
 }
@@ -849,13 +849,13 @@ export async function getProjectCapabilities(projectId: string): Promise<{
  * Aggregate capability stats for the KPI bar — deduplicated across all capability areas.
  * Used by: /capabilities index page KPI bar
  */
-export function getCapabilityAggregateStats(): {
+export async function getCapabilityAggregateStats(): Promise<{
   mappedOppCount:     number   // distinct active pipeline opps with ≥1 capability tag
   mappedProjectCount: number   // distinct won projects with ≥1 capability tag
-} {
+}> {
   const EXIT_STAGES = new Set(['Project Won', 'Project Lost', 'RfP Delayed/Cancelled'])
 
-  const rows = db
+  const rows = (await db
     .select({
       projectId: projCapsTable.projectId,
       stage:     projectsTable.stage,
@@ -864,7 +864,7 @@ export function getCapabilityAggregateStats(): {
     .from(projCapsTable)
     .innerJoin(projectsTable, eq(projCapsTable.projectId, projectsTable.id))
     .where(eq(projectsTable.archived, false))
-    .all()
+    )
 
   const oppIds     = new Set<string>()
   const projectIds = new Set<string>()
@@ -882,15 +882,15 @@ export function getCapabilityAggregateStats(): {
  * Used by: CapabilityMultiSelect (pipeline form, team member capability editor)
  */
 export async function getSubCapabilitiesGrouped(): Promise<SubCapabilityGrouped[]> {
-  const caps = db
+  const caps = (await db
     .select({ id: capsTable.id, name: capsTable.name, slug: capsTable.slug, iconName: capsTable.iconName, domainApplicability: capsTable.domainApplicability })
     .from(capsTable)
     .orderBy(asc(capsTable.sortOrder))
-    .all()
+    )
 
   if (caps.length === 0) return []
 
-  const subs = db.select().from(subCapsTable).orderBy(asc(subCapsTable.sortOrder)).all()
+  const subs = (await db.select().from(subCapsTable).orderBy(asc(subCapsTable.sortOrder)))
 
   const subsByCapId = new Map<string, typeof subs>()
   for (const s of subs) {

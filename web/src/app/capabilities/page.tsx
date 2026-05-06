@@ -5,7 +5,7 @@ export const dynamic = 'force-dynamic'
 
 export default async function CapabilitiesPage() {
   const capabilities = await getCapabilities()
-  const stats = getCapabilityAggregateStats()
+  const stats = await getCapabilityAggregateStats()
 
   return (
     <div className="space-y-4">

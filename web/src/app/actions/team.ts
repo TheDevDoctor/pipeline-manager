@@ -14,7 +14,7 @@ export async function updateTeamMemberProfile(
   data: TeamMemberProfileData
 ): Promise<{ error?: string }> {
   try {
-    db.update(teamMembers)
+    await db.update(teamMembers)
       .set({
         additionalTitle: data.additionalTitle || null,
         bio: data.bio || null,
@@ -25,7 +25,7 @@ export async function updateTeamMemberProfile(
         baseMarket: data.baseMarket || null,
       })
       .where(eq(teamMembers.id, id))
-      .run()
+      
 
     revalidatePath('/team')
     revalidatePath(`/team/${id}`)
@@ -44,7 +44,7 @@ export async function addTeamMemberFile(
   data: TeamMemberFileData
 ): Promise<{ error?: string }> {
   try {
-    db.insert(teamMemberFiles)
+    await db.insert(teamMemberFiles)
       .values({
         id: crypto.randomUUID(),
         memberId,
@@ -53,7 +53,7 @@ export async function addTeamMemberFile(
         fileType: data.fileType,
         uploadedAt: new Date().toISOString(),
       })
-      .run()
+      
 
     revalidatePath(`/team/${memberId}`)
   } catch (err) {
@@ -69,7 +69,7 @@ export async function deleteTeamMemberFile(
   memberId: string
 ): Promise<{ error?: string }> {
   try {
-    db.delete(teamMemberFiles).where(eq(teamMemberFiles.id, fileId)).run()
+    await db.delete(teamMemberFiles).where(eq(teamMemberFiles.id, fileId))
     revalidatePath(`/team/${memberId}`)
   } catch (err) {
     console.error('[deleteTeamMemberFile]', err)
@@ -90,7 +90,7 @@ export async function addOpportunityTeamMember(data: {
   endDate?: string | null
 }): Promise<{ error?: string }> {
   try {
-    db.insert(opportunityTeam)
+    await db.insert(opportunityTeam)
       .values({
         id: crypto.randomUUID(),
         opportunityId: data.opportunityId,
@@ -101,7 +101,7 @@ export async function addOpportunityTeamMember(data: {
         endDate: data.endDate || null,
         createdAt: new Date().toISOString(),
       })
-      .run()
+      
 
     revalidatePath('/team')
     revalidatePath('/pipeline')
@@ -125,7 +125,7 @@ export async function updateOpportunityTeamMember(
   }
 ): Promise<{ error?: string }> {
   try {
-    db.update(opportunityTeam)
+    await db.update(opportunityTeam)
       .set({
         roleOnOpportunity: data.roleOnOpportunity,
         allocationPct: data.allocationPct ?? null,
@@ -133,7 +133,7 @@ export async function updateOpportunityTeamMember(
         endDate: data.endDate || null,
       })
       .where(eq(opportunityTeam.id, id))
-      .run()
+      
 
     revalidatePath('/team')
     revalidatePath('/pipeline')
@@ -151,7 +151,7 @@ export async function removeOpportunityTeamMember(
   opportunityId: string
 ): Promise<{ error?: string }> {
   try {
-    db.delete(opportunityTeam).where(eq(opportunityTeam.id, id)).run()
+    await db.delete(opportunityTeam).where(eq(opportunityTeam.id, id))
     revalidatePath('/team')
     revalidatePath('/pipeline')
     revalidatePath(`/pipeline/${opportunityId}`)
@@ -180,24 +180,24 @@ export async function addTeamMemberCapability(
 
   if (data.role === 'champion') {
     // Fetch sub-capability once for validation + human-readable errors
-    const subCap = db.select({ name: subCapabilities.name, domain: subCapabilities.domain })
+    const subCap = (await db.select({ name: subCapabilities.name, domain: subCapabilities.domain })
       .from(subCapabilities)
       .where(eq(subCapabilities.id, data.subCapabilityId))
-      .get()
+      )[0]
     const subCapName = subCap?.name ?? 'this sub-capability'
 
     // Validation 3: Max 1 champion per sub-capability per market.
     // All sub-capabilities are now domain-specific — one champion per sub-cap per market.
     if (data.market) {
       for (const m of data.market) {
-        const existingInMarket = db
+        const existingInMarket = (await db
           .select({ id: teamMemberCapabilities.id, market: teamMemberCapabilities.market })
           .from(teamMemberCapabilities)
           .where(and(
             eq(teamMemberCapabilities.subCapabilityId, data.subCapabilityId),
             eq(teamMemberCapabilities.role, 'champion'),
           ))
-          .all()
+          )
           .filter((r) => {
             try {
               const parsed: string[] = JSON.parse(r.market ?? '[]')
@@ -213,7 +213,7 @@ export async function addTeamMemberCapability(
   }
 
   try {
-    db.insert(teamMemberCapabilities)
+    await db.insert(teamMemberCapabilities)
       .values({
         id: crypto.randomUUID(),
         teamMemberId,
@@ -223,7 +223,7 @@ export async function addTeamMemberCapability(
         competencyLevel: data.competencyLevel ?? null,
         notes: data.notes,
       })
-      .run()
+      
 
     revalidatePath(`/team/${teamMemberId}`)
     revalidatePath('/capabilities')
@@ -245,10 +245,10 @@ export async function updateTeamMemberCapabilityLevel(
   options?: { capabilitySlug?: string }
 ): Promise<{ error?: string }> {
   try {
-    db.update(teamMemberCapabilities)
+    await db.update(teamMemberCapabilities)
       .set({ competencyLevel })
       .where(eq(teamMemberCapabilities.id, id))
-      .run()
+      
 
     revalidatePath(`/team/${teamMemberId}`)
     revalidatePath('/capabilities')
@@ -267,7 +267,7 @@ export async function removeTeamMemberCapability(
   options?: { capabilitySlug?: string }
 ): Promise<{ error?: string }> {
   try {
-    db.delete(teamMemberCapabilities).where(eq(teamMemberCapabilities.id, id)).run()
+    await db.delete(teamMemberCapabilities).where(eq(teamMemberCapabilities.id, id))
     revalidatePath(`/team/${teamMemberId}`)
     revalidatePath('/capabilities')
     if (options?.capabilitySlug) revalidatePath(`/capabilities/${options.capabilitySlug}`)

@@ -24,7 +24,7 @@ export default function SettingsPage() {
         <dl className="mt-4 space-y-2 text-xs">
           <div className="flex gap-4">
             <dt className="text-slate-500 w-36 shrink-0">Database</dt>
-            <dd className="font-mono text-slate-700">pipeline.db</dd>
+            <dd className="font-mono text-slate-700">Postgres (Neon)</dd>
           </div>
           <div className="flex gap-4">
             <dt className="text-slate-500 w-36 shrink-0">Environment</dt>

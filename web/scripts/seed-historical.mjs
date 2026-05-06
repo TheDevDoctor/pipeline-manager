@@ -11,13 +11,19 @@
  * Safe to re-run: checks for duplicate project names before inserting.
  */
 
-import Database from 'better-sqlite3'
+import { config as loadEnv } from 'dotenv'
+loadEnv({ path: '.env.local' })
+loadEnv()
+import postgres from 'postgres'
 import { randomUUID } from 'crypto'
 
-const DB_PATH = process.env.DB_PATH ?? './pipeline-demo.db'
-const db = new Database(DB_PATH)
-db.pragma('journal_mode = WAL')
-db.pragma('foreign_keys = ON')
+const url = process.env.DATABASE_URL
+if (!url) {
+  console.error('DATABASE_URL is not set — copy .env.example to .env.local and fill in your Neon/Postgres connection string')
+  process.exit(1)
+}
+
+const sql = postgres(url, { prepare: false })
 
 const now = new Date().toISOString()
 
@@ -371,26 +377,25 @@ const HISTORICAL_2025 = [
 
 // ── Main ───────────────────────────────────────────────────────────────────────
 
-function run() {
-  console.log(`\n🎭  Demo historical seed → ${DB_PATH}\n`)
+async function run() {
+  console.log(`\n🎭  Demo historical seed → DATABASE_URL\n`)
 
-  const runInTransaction = db.transaction(() => {
-    let marketsCreated = 0
-    let accountsCreated = 0
-    let projectsInserted = 0
-    let deliveryCreated = 0
-    let skipped = 0
+  let marketsCreated = 0
+  let accountsCreated = 0
+  let projectsInserted = 0
+  let deliveryCreated = 0
+  let skipped = 0
 
+  await sql.begin(async (tx) => {
     // ── 1. Add missing markets ─────────────────────────────────────────────────
-    const existingMarketCodes = new Set(
-      db.prepare('SELECT code FROM markets').all().map(r => r.code)
-    )
+    const existingMarketRows = await tx`SELECT code FROM markets`
+    const existingMarketCodes = new Set(existingMarketRows.map(r => r.code))
     for (const m of NEW_MARKETS) {
       if (!existingMarketCodes.has(m.code)) {
-        db.prepare(`
+        await tx`
           INSERT INTO markets (id, code, name, flag_emoji, strategy_trends, consulting_implications, updated_at)
-          VALUES (?, ?, ?, ?, '[]', '[]', ?)
-        `).run(uuid(), m.code, m.name, m.flagEmoji, now)
+          VALUES (${uuid()}, ${m.code}, ${m.name}, ${m.flagEmoji}, '[]', '[]', ${now})
+        `
         existingMarketCodes.add(m.code)
         marketsCreated++
         console.log(`  ✅ Market created: ${m.name} (${m.code})`)
@@ -399,24 +404,13 @@ function run() {
 
     // ── 2. Market code → id ────────────────────────────────────────────────────
     const marketCodeToId = {}
-    for (const row of db.prepare('SELECT id, code FROM markets').all()) {
+    for (const row of await tx`SELECT id, code FROM markets`) {
       marketCodeToId[row.code] = row.id
-    }
-
-    // Market name → code lookup
-    const MARKET_NAME_TO_CODE = {
-      'Saudi Arabia':         'KSA',
-      'United Arab Emirates': 'UAE',
-      'Qatar':                'QAT',
-      'Kuwait':               'KWT',
-      'Bahrain':              'BHR',
-      'Oman':                 'OMN',
-      'India':                'IND',
     }
 
     // ── 3. Existing accounts ───────────────────────────────────────────────────
     const accountsByName = {}
-    for (const row of db.prepare('SELECT id, name FROM accounts').all()) {
+    for (const row of await tx`SELECT id, name FROM accounts`) {
       accountsByName[row.name.toLowerCase().trim()] = row
     }
 
@@ -431,38 +425,20 @@ function run() {
         continue
       }
       const id = uuid()
-      db.prepare(`
+      await tx`
         INSERT INTO accounts (id, market_id, name, category, tier, overview, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, '', ?, ?)
-      `).run(id, marketId, def.name, def.category, def.tier, now, now)
+        VALUES (${id}, ${marketId}, ${def.name}, ${def.category}, ${def.tier}, '', ${now}, ${now})
+      `
       accountsByName[normName] = { id, name: def.name }
       accountsCreated++
       console.log(`  ✅ Account created: ${def.name}`)
     }
 
     // ── 5. Existing project names ──────────────────────────────────────────────
-    const existingProjectNames = new Set(
-      db.prepare('SELECT name FROM projects').all().map(r => r.name.toLowerCase().trim())
-    )
+    const existingProjectRows = await tx`SELECT name FROM projects`
+    const existingProjectNames = new Set(existingProjectRows.map(r => r.name.toLowerCase().trim()))
 
-    // ── 6. Insert statements ───────────────────────────────────────────────────
-    const insertProject = db.prepare(`
-      INSERT INTO projects (
-        id, name, client, location, stage, archived,
-        estimated_probability_pct, probability_category, practice_revenue_share_pct,
-        revenue_fixed, revenue_variable_schedule, revenue_variable_success_metric,
-        likely_competitor, assigned_bd_resource, notes, account_id, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, '[]', '', ?, '', ?, ?, ?, ?)
-    `)
-
-    const insertDelivery = db.prepare(`
-      INSERT INTO project_delivery (
-        id, project_id, delivery_status, rag_status,
-        revenue_invoiced_to_date_usd, created_at, updated_at
-      ) VALUES (?, ?, 'Completed', 'Green', 0, ?, ?)
-    `)
-
-    // ── 7. Insert all historical entries ──────────────────────────────────────
+    // ── 6. Insert all historical entries ──────────────────────────────────────
     const allEntries = [...HISTORICAL_2024, ...HISTORICAL_2025]
 
     for (const entry of allEntries) {
@@ -483,53 +459,53 @@ function run() {
       const category = entry.stage === 'Project Won' ? 'Confirmed Revenue' : 'Low Probability'
 
       const projectId = uuid()
-      insertProject.run(
-        projectId,
-        entry.name,
-        entry.accountName,             // use account name as client display
-        entry.location,
-        entry.stage,
-        /* archived = 1 */ // all historical are archived
-        prob,
-        category,
-        entry.practiceSharePct ?? 100,
-        revenueJson(entry.revenue, entry.revenueYear),
-        entry.competitor ?? '',
-        entry.notes ?? '',
-        accountId,
-        now,
-        now
-      )
+      await tx`
+        INSERT INTO projects (
+          id, name, client, location, stage, archived,
+          estimated_probability_pct, probability_category, practice_revenue_share_pct,
+          revenue_fixed, revenue_variable_schedule, revenue_variable_success_metric,
+          likely_competitor, assigned_bd_resource, notes, account_id, created_at, updated_at
+        ) VALUES (
+          ${projectId}, ${entry.name}, ${entry.accountName}, ${entry.location}, ${entry.stage}, true,
+          ${prob}, ${category}, ${entry.practiceSharePct ?? 100},
+          ${revenueJson(entry.revenue, entry.revenueYear)}, '[]', '',
+          ${entry.competitor ?? ''}, '', ${entry.notes ?? ''}, ${accountId}, ${now}, ${now}
+        )
+      `
 
       existingProjectNames.add(normName)
       projectsInserted++
 
       if (entry.stage === 'Project Won') {
-        insertDelivery.run(uuid(), projectId, now, now)
+        await tx`
+          INSERT INTO project_delivery (
+            id, project_id, delivery_status, rag_status,
+            revenue_invoiced_to_date_usd, created_at, updated_at
+          ) VALUES (${uuid()}, ${projectId}, 'Completed', 'Green', 0, ${now}, ${now})
+        `
         deliveryCreated++
       }
     }
-
-    return { marketsCreated, accountsCreated, projectsInserted, deliveryCreated, skipped }
   })
 
-  const stats = runInTransaction()
-
   console.log('\n── Seed complete ─────────────────────────────────────────────')
-  console.log(`  Markets created:   ${stats.marketsCreated}`)
-  console.log(`  Accounts created:  ${stats.accountsCreated}`)
-  console.log(`  Projects inserted: ${stats.projectsInserted}`)
-  console.log(`  Delivery records:  ${stats.deliveryCreated}`)
-  console.log(`  Skipped (dup):     ${stats.skipped}`)
+  console.log(`  Markets created:   ${marketsCreated}`)
+  console.log(`  Accounts created:  ${accountsCreated}`)
+  console.log(`  Projects inserted: ${projectsInserted}`)
+  console.log(`  Delivery records:  ${deliveryCreated}`)
+  console.log(`  Skipped (dup):     ${skipped}`)
   console.log('─────────────────────────────────────────────────────────────\n')
 
-  const stageCounts = db.prepare(`
-    SELECT stage, COUNT(*) as total, SUM(archived) as archived
+  const stageCounts = await sql`
+    SELECT stage, COUNT(*)::int AS total, SUM(CASE WHEN archived THEN 1 ELSE 0 END)::int AS archived
     FROM projects GROUP BY stage ORDER BY stage
-  `).all()
+  `
   console.log('Project counts by stage (all):')
   console.table(stageCounts)
 }
 
-run()
-db.close()
+run().then(() => sql.end()).catch((err) => {
+  console.error(err)
+  sql.end()
+  process.exit(1)
+})

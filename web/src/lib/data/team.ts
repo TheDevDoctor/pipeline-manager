@@ -64,18 +64,18 @@ function shortLabel(name: string, maxLen = 30): string {
 
 export async function getTeamRosterWithWorkload(): Promise<TeamMemberWithWorkload[]> {
   // All team members
-  const memberRows = db.select().from(teamMembers).orderBy(asc(teamMembers.sortOrder)).all()
+  const memberRows = (await db.select().from(teamMembers).orderBy(asc(teamMembers.sortOrder)))
 
   if (memberRows.length === 0) return []
 
   const memberIds = memberRows.map((m) => m.id)
 
   // Active project allocations — only Won projects not archived
-  const wonProjectIds = getWonProjectIds()
+  const wonProjectIds = await getWonProjectIds()
 
   const allocationRows =
     wonProjectIds.length > 0
-      ? db
+      ? (await db
           .select({
             id: projectTeamAllocation.id,
             teamMemberId: projectTeamAllocation.teamMemberId,
@@ -90,25 +90,25 @@ export async function getTeamRosterWithWorkload(): Promise<TeamMemberWithWorkloa
           .from(projectTeamAllocation)
           .innerJoin(projectsTable, eq(projectTeamAllocation.projectId, projectsTable.id))
           .where(inArray(projectTeamAllocation.projectId, wonProjectIds))
-          .all()
+          )
       : []
 
   // RAG status per project
   const deliveryRows =
     wonProjectIds.length > 0
-      ? db
+      ? (await db
           .select({
             projectId: projectDelivery.projectId,
             ragStatus: projectDelivery.ragStatus,
           })
           .from(projectDelivery)
           .where(inArray(projectDelivery.projectId, wonProjectIds))
-          .all()
+          )
       : []
   const ragMap = new Map(deliveryRows.map((r) => [r.projectId, r.ragStatus]))
 
   // Pipeline opportunity team memberships
-  const oppTeamRows = db
+  const oppTeamRows = (await db
     .select({
       id: opportunityTeam.id,
       teamMemberId: opportunityTeam.teamMemberId,
@@ -126,17 +126,17 @@ export async function getTeamRosterWithWorkload(): Promise<TeamMemberWithWorkloa
     .from(opportunityTeam)
     .innerJoin(projectsTable, eq(opportunityTeam.opportunityId, projectsTable.id))
     .where(activePipelineCondition())
-    .all()
+    )
 
   // Market assignments
-  const marketRows = db
+  const marketRows = (await db
     .select({
       personId: marketTeam.personId,
       code: markets.code,
     })
     .from(marketTeam)
     .innerJoin(markets, eq(marketTeam.marketId, markets.id))
-    .all()
+    )
 
   // Build per-member maps
   const allocationMap = new Map<string, typeof allocationRows>()
@@ -221,15 +221,15 @@ export async function getTeamRosterWithWorkload(): Promise<TeamMemberWithWorkloa
 // ── Member detail ──────────────────────────────────────────────────────────────
 
 export async function getTeamMemberById(id: string): Promise<TeamMemberDetail | null> {
-  const m = db.select().from(teamMembers).where(eq(teamMembers.id, id)).get()
+  const m = (await db.select().from(teamMembers).where(eq(teamMembers.id, id)))[0]
   if (!m) return null
 
   // Active project allocations
-  const wonIds = getWonProjectIds()
+  const wonIds = await getWonProjectIds()
 
   const allocations =
     wonIds.length > 0
-      ? db
+      ? (await db
           .select({
             id: projectTeamAllocation.id,
             projectId: projectTeamAllocation.projectId,
@@ -250,11 +250,11 @@ export async function getTeamMemberById(id: string): Promise<TeamMemberDetail | 
               inArray(projectTeamAllocation.projectId, wonIds)
             )
           )
-          .all()
+          )
       : []
 
   // Active pipeline opportunities
-  const opps = db
+  const opps = (await db
     .select({
       id: opportunityTeam.id,
       opportunityId: opportunityTeam.opportunityId,
@@ -271,10 +271,10 @@ export async function getTeamMemberById(id: string): Promise<TeamMemberDetail | 
     .from(opportunityTeam)
     .innerJoin(projectsTable, eq(opportunityTeam.opportunityId, projectsTable.id))
     .where(and(eq(opportunityTeam.teamMemberId, id), activePipelineCondition()))
-    .all()
+    )
 
   // Won project history
-  const wonHistory = db
+  const wonHistory = (await db
     .select({
       id: opportunityTeam.id,
       opportunityId: opportunityTeam.opportunityId,
@@ -293,10 +293,10 @@ export async function getTeamMemberById(id: string): Promise<TeamMemberDetail | 
         eq(projectsTable.stage, 'Project Won')
       )
     )
-    .all()
+    )
 
   // Markets
-  const marketRows = db
+  const marketRows = (await db
     .select({
       marketId: marketTeam.marketId,
       role: marketTeam.role,
@@ -307,18 +307,18 @@ export async function getTeamMemberById(id: string): Promise<TeamMemberDetail | 
     .from(marketTeam)
     .innerJoin(markets, eq(marketTeam.marketId, markets.id))
     .where(eq(marketTeam.personId, id))
-    .all()
+    )
 
   // Files
-  const fileRows = db
+  const fileRows = (await db
     .select()
     .from(teamMemberFiles)
     .where(eq(teamMemberFiles.memberId, id))
     .orderBy(asc(teamMemberFiles.uploadedAt))
-    .all()
+    )
 
   // Account formations
-  const formationRows = db
+  const formationRows = (await db
     .select({
       accountId: accountTeam.accountId,
       role: accountTeam.role,
@@ -328,7 +328,7 @@ export async function getTeamMemberById(id: string): Promise<TeamMemberDetail | 
     .from(accountTeam)
     .innerJoin(accounts, eq(accountTeam.accountId, accounts.id))
     .where(eq(accountTeam.personId, id))
-    .all()
+    )
 
   const todayStr = new Date().toISOString().slice(0, 10)
   const totalAllocationPct =
@@ -407,12 +407,12 @@ export async function getTeamMemberById(id: string): Promise<TeamMemberDetail | 
 // ── Files ──────────────────────────────────────────────────────────────────────
 
 export async function getTeamMemberFiles(memberId: string): Promise<TeamMemberFile[]> {
-  const rows = db
+  const rows = (await db
     .select()
     .from(teamMemberFiles)
     .where(eq(teamMemberFiles.memberId, memberId))
     .orderBy(asc(teamMemberFiles.uploadedAt))
-    .all()
+    )
   return rows.map((f) => ({
     id: f.id,
     memberId: f.memberId,
@@ -426,7 +426,7 @@ export async function getTeamMemberFiles(memberId: string): Promise<TeamMemberFi
 // ── Opportunity team ───────────────────────────────────────────────────────────
 
 export async function getOpportunityTeam(opportunityId: string): Promise<OpportunityTeamMember[]> {
-  const rows = db
+  const rows = (await db
     .select({
       id: opportunityTeam.id,
       opportunityId: opportunityTeam.opportunityId,
@@ -443,7 +443,7 @@ export async function getOpportunityTeam(opportunityId: string): Promise<Opportu
     .innerJoin(teamMembers, eq(opportunityTeam.teamMemberId, teamMembers.id))
     .where(eq(opportunityTeam.opportunityId, opportunityId))
     .orderBy(asc(opportunityTeam.createdAt))
-    .all()
+    )
 
   return rows.map((r) => ({
     id: r.id,
@@ -462,15 +462,15 @@ export async function getOpportunityTeam(opportunityId: string): Promise<Opportu
 // ── Gantt data ─────────────────────────────────────────────────────────────────
 
 export async function getGanttData(): Promise<GanttRow[]> {
-  const memberRows = db.select().from(teamMembers).orderBy(asc(teamMembers.sortOrder)).all()
+  const memberRows = (await db.select().from(teamMembers).orderBy(asc(teamMembers.sortOrder)))
   if (memberRows.length === 0) return []
 
   // Active delivery projects
-  const wonProjectIds = getWonProjectIds()
+  const wonProjectIds = await getWonProjectIds()
 
   const deliveryAllocations =
     wonProjectIds.length > 0
-      ? db
+      ? (await db
           .select({
             teamMemberId: projectTeamAllocation.teamMemberId,
             projectId: projectTeamAllocation.projectId,
@@ -487,11 +487,11 @@ export async function getGanttData(): Promise<GanttRow[]> {
           .innerJoin(projectsTable, eq(projectTeamAllocation.projectId, projectsTable.id))
           .leftJoin(projectDelivery, eq(projectDelivery.projectId, projectsTable.id))
           .where(inArray(projectTeamAllocation.projectId, wonProjectIds))
-          .all()
+          )
       : []
 
   // Active pipeline with dates
-  const pipelineTeam = db
+  const pipelineTeam = (await db
     .select({
       teamMemberId: opportunityTeam.teamMemberId,
       opportunityId: opportunityTeam.opportunityId,
@@ -509,7 +509,7 @@ export async function getGanttData(): Promise<GanttRow[]> {
     .from(opportunityTeam)
     .innerJoin(projectsTable, eq(opportunityTeam.opportunityId, projectsTable.id))
     .where(activePipelineCondition())
-    .all()
+    )
 
   // Group by member
   const deliveryMap = new Map<string, typeof deliveryAllocations>()

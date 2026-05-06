@@ -11,71 +11,21 @@
  *   npm run db:seed-capabilities
  */
 
-import Database from 'better-sqlite3'
-import { drizzle } from 'drizzle-orm/better-sqlite3'
+import { db } from './index'
 import { capabilities, subCapabilities } from './schema'
-import { sql } from 'drizzle-orm'
-import path from 'path'
 
-const dbPath = path.join(process.cwd(), process.env.DB_PATH ?? 'pipeline.db')
-console.log(`\nSeeding capabilities → ${dbPath}\n`)
-
-const sqlite = new Database(dbPath)
-sqlite.pragma('journal_mode = WAL')
-const db = drizzle(sqlite)
+console.log('\nSeeding capabilities → DATABASE_URL\n')
 
 function now(): string {
   return new Date().toISOString()
 }
 
-// Bootstrap tables if they don't exist yet (safe for fresh DBs that haven't
-// had migrations run). Defaults use 'healthcare' — never 'both'.
-sqlite.exec(`
-  CREATE TABLE IF NOT EXISTS capabilities (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    slug TEXT NOT NULL UNIQUE,
-    description TEXT NOT NULL DEFAULT '',
-    maturity TEXT NOT NULL,
-    icon_name TEXT NOT NULL DEFAULT '',
-    sort_order INTEGER NOT NULL DEFAULT 0,
-    orientation TEXT NOT NULL DEFAULT 'vertical',
-    domain_applicability TEXT NOT NULL DEFAULT 'healthcare',
-    lead_id TEXT REFERENCES team_members(id),
-    created_at TEXT,
-    updated_at TEXT
-  );
-
-  CREATE TABLE IF NOT EXISTS sub_capabilities (
-    id TEXT PRIMARY KEY,
-    capability_id TEXT NOT NULL REFERENCES capabilities(id) ON DELETE CASCADE,
-    name TEXT NOT NULL,
-    slug TEXT NOT NULL UNIQUE,
-    description TEXT NOT NULL DEFAULT '',
-    sort_order INTEGER NOT NULL DEFAULT 0,
-    domain TEXT NOT NULL DEFAULT 'healthcare',
-    maturity TEXT NOT NULL DEFAULT 'core',
-    created_at TEXT,
-    updated_at TEXT
-  );
-`)
-
-// Ensure new columns exist on pre-migration databases (ALTER TABLE is idempotent via try/catch).
-// Note: domain_focus is intentionally NOT listed here — it is dropped in migration 0003.
-for (const stmt of [
-  `ALTER TABLE capabilities ADD COLUMN orientation TEXT NOT NULL DEFAULT 'vertical'`,
-  `ALTER TABLE capabilities ADD COLUMN domain_applicability TEXT NOT NULL DEFAULT 'healthcare'`,
-  `ALTER TABLE sub_capabilities ADD COLUMN domain TEXT NOT NULL DEFAULT 'healthcare'`,
-  `ALTER TABLE sub_capabilities ADD COLUMN maturity TEXT NOT NULL DEFAULT 'core'`,
-]) {
-  try { sqlite.exec(stmt) } catch { /* column already exists */ }
-}
-
-// ── DESTRUCTIVE: delete all existing capabilities ──────────────────────────
-// Cascade: sub_capabilities, project_capabilities, team_member_capabilities,
-// capability_assets are all deleted via ON DELETE CASCADE foreign keys.
-console.warn('⚠️  Deleting all existing capabilities (cascade).')
-sqlite.exec(`DELETE FROM capabilities`)
+async function main() {
+  // ── DESTRUCTIVE: delete all existing capabilities ──────────────────────────
+  // Cascade: sub_capabilities, project_capabilities, team_member_capabilities,
+  // capability_assets are all deleted via ON DELETE CASCADE foreign keys.
+  console.warn('⚠️  Deleting all existing capabilities (cascade).')
+  await db.delete(capabilities)
 
 // ── Capability areas ─────────────────────────────────────────────────────────
 // All 19 capabilities. Split caps use -hc / -ls suffix on id and slug.
@@ -409,7 +359,7 @@ const SUB_CAPABILITIES = [
 let capInserted = 0
 
 for (const c of CAPABILITIES) {
-  db.insert(capabilities).values({
+  await db.insert(capabilities).values({
     id: c.id,
     name: c.name,
     slug: c.slug,
@@ -421,7 +371,7 @@ for (const c of CAPABILITIES) {
     domainApplicability: c.domainApplicability,
     createdAt: now(),
     updatedAt: now(),
-  }).run()
+  })
   capInserted++
 }
 
@@ -430,7 +380,7 @@ for (const c of CAPABILITIES) {
 let subInserted = 0
 
 for (const s of SUB_CAPABILITIES) {
-  db.insert(subCapabilities).values({
+  await db.insert(subCapabilities).values({
     id: s.id,
     capabilityId: s.capId,
     name: s.name,
@@ -441,10 +391,15 @@ for (const s of SUB_CAPABILITIES) {
     maturity: s.maturity,
     createdAt: now(),
     updatedAt: now(),
-  }).run()
+  })
   subInserted++
 }
 
-console.log(`Capabilities: ${capInserted} inserted (${CAPABILITIES.filter(c => c.domainApplicability === 'healthcare').length} HC, ${CAPABILITIES.filter(c => c.domainApplicability === 'life_sciences').length} LS)`)
-console.log(`Sub-capabilities: ${subInserted} inserted`)
-sqlite.close()
+  console.log(`Capabilities: ${capInserted} inserted (${CAPABILITIES.filter(c => c.domainApplicability === 'healthcare').length} HC, ${CAPABILITIES.filter(c => c.domainApplicability === 'life_sciences').length} LS)`)
+  console.log(`Sub-capabilities: ${subInserted} inserted`)
+}
+
+main().then(() => process.exit(0)).catch((err) => {
+  console.error(err)
+  process.exit(1)
+})

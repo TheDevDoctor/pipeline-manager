@@ -17,12 +17,12 @@ export async function ensureActiveSprint(): Promise<BdSprint | { error: string }
 
     const { weekLabel, weekStart } = computeWeekLabel()
     const id = crypto.randomUUID()
-    db.insert(bdSprintsTable).values({
+    await db.insert(bdSprintsTable).values({
       id,
       weekLabel,
       weekStart,
       status: 'active',
-    }).run()
+    })
 
     return {
       id,
@@ -42,20 +42,20 @@ export async function ensureActiveSprint(): Promise<BdSprint | { error: string }
 
 export async function addToSprint(sprintId: string, projectId: string): Promise<{ error?: string }> {
   try {
-    const maxRankRow = db
+    const maxRankRow = (await db
       .select({ maxRank: max(bdSprintItemsTable.rank) })
       .from(bdSprintItemsTable)
       .where(eq(bdSprintItemsTable.sprintId, sprintId))
-      .get()
+      )[0]
 
     const nextRank = (maxRankRow?.maxRank ?? 0) + 1
 
-    db.insert(bdSprintItemsTable).values({
+    await db.insert(bdSprintItemsTable).values({
       sprintId,
       projectId,
       rank: nextRank,
       bdAsk: '',
-    }).run()
+    })
 
     revalidatePath('/pipeline')
   } catch (err) {
@@ -70,18 +70,18 @@ export async function addToSprint(sprintId: string, projectId: string): Promise<
 
 export async function removeFromSprint(itemId: string): Promise<{ error?: string }> {
   try {
-    const item = db
+    const item = (await db
       .select({ rank: bdSprintItemsTable.rank, sprintId: bdSprintItemsTable.sprintId })
       .from(bdSprintItemsTable)
       .where(eq(bdSprintItemsTable.id, itemId))
-      .get()
+      )[0]
 
     if (!item) return {}
 
-    db.transaction(() => {
-      db.delete(bdSprintItemsTable).where(eq(bdSprintItemsTable.id, itemId)).run()
+    await db.transaction(async (tx) => {
+      await tx.delete(bdSprintItemsTable).where(eq(bdSprintItemsTable.id, itemId))
       // Close the rank gap
-      db.update(bdSprintItemsTable)
+      await tx.update(bdSprintItemsTable)
         .set({ rank: sql`rank - 1` })
         .where(
           and(
@@ -89,7 +89,6 @@ export async function removeFromSprint(itemId: string): Promise<{ error?: string
             gt(bdSprintItemsTable.rank, item.rank)
           )
         )
-        .run()
     })
 
     revalidatePath('/pipeline')
@@ -106,9 +105,10 @@ export async function removeFromSprint(itemId: string): Promise<{ error?: string
 /** Called after a completed DnD drag. Receives the full ordered array of item IDs. */
 export async function updateSprintItemRanks(sprintId: string, orderedItemIds: string[]): Promise<{ error?: string }> {
   try {
-    db.transaction(() => {
-      orderedItemIds.forEach((id, index) => {
-        db.update(bdSprintItemsTable)
+    await db.transaction(async (tx) => {
+      for (let index = 0; index < orderedItemIds.length; index++) {
+        const id = orderedItemIds[index]
+        await tx.update(bdSprintItemsTable)
           .set({ rank: index + 1 })
           .where(
             and(
@@ -116,8 +116,7 @@ export async function updateSprintItemRanks(sprintId: string, orderedItemIds: st
               eq(bdSprintItemsTable.sprintId, sprintId)
             )
           )
-          .run()
-      })
+      }
     })
 
     revalidatePath('/pipeline')
@@ -133,10 +132,10 @@ export async function updateSprintItemRanks(sprintId: string, orderedItemIds: st
 
 export async function updateBdAsk(itemId: string, bdAsk: string): Promise<{ error?: string }> {
   try {
-    db.update(bdSprintItemsTable)
+    await db.update(bdSprintItemsTable)
       .set({ bdAsk })
       .where(eq(bdSprintItemsTable.id, itemId))
-      .run()
+      
 
     revalidatePath('/pipeline')
   } catch (err) {
@@ -154,11 +153,11 @@ export async function startNewWeek(currentSprintId: string): Promise<{ error?: s
     // Advance exactly one week from the current sprint's start date rather than
     // computing from today — prevents creating a sprint for the same week when
     // clicking mid-week after the current sprint was already set to this Monday.
-    const currentSprint = db
+    const currentSprint = (await db
       .select({ weekStart: bdSprintsTable.weekStart })
       .from(bdSprintsTable)
       .where(eq(bdSprintsTable.id, currentSprintId))
-      .get()
+      )[0]
 
     let nextWeekRef: Date
     if (currentSprint?.weekStart) {
@@ -171,20 +170,19 @@ export async function startNewWeek(currentSprintId: string): Promise<{ error?: s
 
     const { weekLabel, weekStart } = computeWeekLabel(nextWeekRef)
 
-    db.transaction(() => {
+    await db.transaction(async (tx) => {
       // Close current sprint
-      db.update(bdSprintsTable)
+      await tx.update(bdSprintsTable)
         .set({ status: 'completed', completedAt: new Date().toISOString() })
         .where(eq(bdSprintsTable.id, currentSprintId))
-        .run()
 
       // Create new active sprint
-      db.insert(bdSprintsTable).values({
+      await tx.insert(bdSprintsTable).values({
         id: crypto.randomUUID(),
         weekLabel,
         weekStart,
         status: 'active',
-      }).run()
+      })
     })
 
     revalidatePath('/pipeline')

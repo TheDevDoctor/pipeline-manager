@@ -17,11 +17,11 @@ export function parseMarket(raw: typeof markets.$inferSelect): Market {
 }
 
 export async function getMarkets(): Promise<Market[]> {
-  const rows = db.select().from(markets).all()
+  const rows = (await db.select().from(markets))
   return rows.map(parseMarket)
 }
 
 export async function getMarketByCode(code: string): Promise<Market | null> {
-  const row = db.select().from(markets).where(eq(markets.code, code.toUpperCase())).get()
+  const row = (await db.select().from(markets).where(eq(markets.code, code.toUpperCase())))[0]
   return row ? parseMarket(row) : null
 }

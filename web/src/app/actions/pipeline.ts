@@ -20,8 +20,8 @@ function resolveProb(stage: string, pct: number, cat: string): { pct: number; ca
   return EXIT_STAGE_PROB[stage] ?? { pct, cat }
 }
 
-function resolveAccountId(clientName: string): string | null {
-  const account = db.select({ id: accounts.id }).from(accounts).where(eq(accounts.name, clientName)).get()
+async function resolveAccountId(clientName: string): Promise<string | null> {
+  const account = (await db.select({ id: accounts.id }).from(accounts).where(eq(accounts.name, clientName)))[0]
   return account?.id ?? null
 }
 
@@ -53,7 +53,7 @@ export async function createProject(data: ProjectFormData): Promise<{ error?: st
   const prob = resolveProb(data.stage, data.estimatedProbabilityPct, data.probabilityCategory)
 
   try {
-    db.insert(projects).values({
+    await db.insert(projects).values({
       id,
       name: data.name,
       client: data.client,
@@ -69,17 +69,17 @@ export async function createProject(data: ProjectFormData): Promise<{ error?: st
       likelyCompetitor: data.likelyCompetitor,
       assignedBdResource: data.assignedBdResource,
       notes: data.notes,
-      accountId: resolveAccountId(data.client),
+      accountId: await resolveAccountId(data.client),
       rfpReleaseDate: data.rfpReleaseDate || null,
       rfpSubmissionDate: data.rfpSubmissionDate || null,
       rfpDocumentLink: data.rfpDocumentLink || null,
       proposalCommercialLink: data.proposalCommercialLink || null,
       proposalTechnicalLink: data.proposalTechnicalLink || null,
-    }).run()
+    })
 
     // Batch-insert bid team members
     if (data.pendingBidTeam?.length) {
-      db.insert(opportunityTeam).values(
+      await db.insert(opportunityTeam).values(
         data.pendingBidTeam.map((entry) => ({
           id: crypto.randomUUID(),
           opportunityId: id,
@@ -89,19 +89,19 @@ export async function createProject(data: ProjectFormData): Promise<{ error?: st
           startDate: entry.startDate ?? undefined,
           endDate: entry.endDate ?? undefined,
         }))
-      ).run()
+      )
     }
 
     // Batch-insert capability tags
     if (data.pendingCapabilities?.length) {
-      db.insert(projectCapabilities).values(
+      await db.insert(projectCapabilities).values(
         data.pendingCapabilities.map((tag) => ({
           id: crypto.randomUUID(),
           projectId: id,
           subCapabilityId: tag.subCapabilityId,
-          isPrimary: tag.isPrimary ? 1 : 0,
+          isPrimary: tag.isPrimary,
         }))
-      ).run()
+      )
     }
   } catch (err) {
     console.error('[createProject]', err)
@@ -118,7 +118,7 @@ export async function updateProject(id: string, data: ProjectFormData): Promise<
   const prob = resolveProb(data.stage, data.estimatedProbabilityPct, data.probabilityCategory)
 
   try {
-    db.update(projects).set({
+    await db.update(projects).set({
       name: data.name,
       client: data.client,
       location: data.location,
@@ -132,26 +132,26 @@ export async function updateProject(id: string, data: ProjectFormData): Promise<
       likelyCompetitor: data.likelyCompetitor,
       assignedBdResource: data.assignedBdResource,
       notes: data.notes,
-      accountId: resolveAccountId(data.client),
+      accountId: await resolveAccountId(data.client),
       rfpReleaseDate: data.rfpReleaseDate || null,
       rfpSubmissionDate: data.rfpSubmissionDate || null,
       rfpDocumentLink: data.rfpDocumentLink || null,
       proposalCommercialLink: data.proposalCommercialLink || null,
       proposalTechnicalLink: data.proposalTechnicalLink || null,
       updatedAt: new Date().toISOString(),
-    }).where(eq(projects.id, id)).run()
+    }).where(eq(projects.id, id))
 
     // Delete-and-reinsert capability tags (safe — no FK children on projectCapabilities)
-    db.delete(projectCapabilities).where(eq(projectCapabilities.projectId, id)).run()
+    await db.delete(projectCapabilities).where(eq(projectCapabilities.projectId, id))
     if (data.pendingCapabilities?.length) {
-      db.insert(projectCapabilities).values(
+      await db.insert(projectCapabilities).values(
         data.pendingCapabilities.map((tag) => ({
           id: crypto.randomUUID(),
           projectId: id,
           subCapabilityId: tag.subCapabilityId,
-          isPrimary: tag.isPrimary ? 1 : 0,
+          isPrimary: tag.isPrimary,
         }))
-      ).run()
+      )
     }
   } catch (err) {
     console.error('[updateProject]', err)
@@ -169,7 +169,7 @@ export async function updateProjectFromProjectView(id: string, data: ProjectForm
   const prob = resolveProb(data.stage, data.estimatedProbabilityPct, data.probabilityCategory)
 
   try {
-    db.update(projects).set({
+    await db.update(projects).set({
       name: data.name,
       client: data.client,
       location: data.location,
@@ -183,26 +183,26 @@ export async function updateProjectFromProjectView(id: string, data: ProjectForm
       likelyCompetitor: data.likelyCompetitor,
       assignedBdResource: data.assignedBdResource,
       notes: data.notes,
-      accountId: resolveAccountId(data.client),
+      accountId: await resolveAccountId(data.client),
       rfpReleaseDate: data.rfpReleaseDate || null,
       rfpSubmissionDate: data.rfpSubmissionDate || null,
       rfpDocumentLink: data.rfpDocumentLink || null,
       proposalCommercialLink: data.proposalCommercialLink || null,
       proposalTechnicalLink: data.proposalTechnicalLink || null,
       updatedAt: new Date().toISOString(),
-    }).where(eq(projects.id, id)).run()
+    }).where(eq(projects.id, id))
 
     // Delete-and-reinsert capability tags
-    db.delete(projectCapabilities).where(eq(projectCapabilities.projectId, id)).run()
+    await db.delete(projectCapabilities).where(eq(projectCapabilities.projectId, id))
     if (data.pendingCapabilities?.length) {
-      db.insert(projectCapabilities).values(
+      await db.insert(projectCapabilities).values(
         data.pendingCapabilities.map((tag) => ({
           id: crypto.randomUUID(),
           projectId: id,
           subCapabilityId: tag.subCapabilityId,
-          isPrimary: tag.isPrimary ? 1 : 0,
+          isPrimary: tag.isPrimary,
         }))
-      ).run()
+      )
     }
   } catch (err) {
     console.error('[updateProjectFromProjectView]', err)
@@ -220,10 +220,10 @@ export async function updateProjectFromProjectView(id: string, data: ProjectForm
 
 export async function archiveProject(id: string): Promise<{ error?: string }> {
   try {
-    db.update(projects).set({
+    await db.update(projects).set({
       archived: true,
       updatedAt: new Date().toISOString(),
-    }).where(eq(projects.id, id)).run()
+    }).where(eq(projects.id, id))
   } catch (err) {
     console.error('[archiveProject]', err)
     return { error: 'Failed to archive opportunity. Please try again.' }
@@ -236,10 +236,10 @@ export async function archiveProject(id: string): Promise<{ error?: string }> {
 
 export async function unarchiveProject(id: string): Promise<{ error?: string }> {
   try {
-    db.update(projects).set({
+    await db.update(projects).set({
       archived: false,
       updatedAt: new Date().toISOString(),
-    }).where(eq(projects.id, id)).run()
+    }).where(eq(projects.id, id))
 
     revalidatePath('/pipeline')
     revalidatePath(`/pipeline/${id}`)

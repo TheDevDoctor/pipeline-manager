@@ -44,45 +44,45 @@ export function rowToRaw(row: typeof projectsTable.$inferSelect): RawProject {
 }
 
 export async function getProjects(): Promise<Project[]> {
-  const rows = db.select().from(projectsTable).all()
+  const rows = (await db.select().from(projectsTable))
   return enrichProjects(rows.map(rowToRaw))
 }
 
 export async function getProjectById(id: string): Promise<Project | null> {
-  const row = db.select().from(projectsTable).where(eq(projectsTable.id, id)).get()
+  const row = (await db.select().from(projectsTable).where(eq(projectsTable.id, id)))[0]
   if (!row) return null
   return enrichProjects([rowToRaw(row)])[0]
 }
 
 export async function getClients(): Promise<string[]> {
-  const accountRows = db.select({ name: accounts.name }).from(accounts).all()
+  const accountRows = (await db.select({ name: accounts.name }).from(accounts))
   const accountNames = new Set(accountRows.map((r) => r.name))
 
   // Only scan non-archived projects for orphaned free-text client names
-  const projectRows = db
+  const projectRows = (await db
     .selectDistinct({ client: projectsTable.client })
     .from(projectsTable)
     .where(eq(projectsTable.archived, false))
-    .all()
+    )
   const orphanedClients = projectRows.map((r) => r.client).filter((c) => !accountNames.has(c))
 
   return [...new Set([...accountNames, ...orphanedClients])].sort()
 }
 
 export async function getProjectsByAccountId(accountId: string): Promise<Project[]> {
-  const account = db.select({ name: accounts.name }).from(accounts).where(eq(accounts.id, accountId)).get()
-  const rows = db.select().from(projectsTable)
+  const account = (await db.select({ name: accounts.name }).from(accounts).where(eq(accounts.id, accountId)))[0]
+  const rows = (await db.select().from(projectsTable)
     .where(account
       ? or(eq(projectsTable.accountId, accountId), eq(projectsTable.client, account.name))
       : eq(projectsTable.accountId, accountId)
     )
-    .all()
+    )
   return enrichProjects(rows.map(rowToRaw))
 }
 
 /** Returns a map of opportunityId → bid team members, for all opportunities at once. */
 export async function getOpportunityTeamMap(): Promise<Map<string, ProjectBidTeamMember[]>> {
-  const rows = db
+  const rows = (await db
     .select({
       opportunityId: opportunityTeam.opportunityId,
       teamMemberId: opportunityTeam.teamMemberId,
@@ -90,7 +90,7 @@ export async function getOpportunityTeamMap(): Promise<Map<string, ProjectBidTea
     })
     .from(opportunityTeam)
     .innerJoin(teamMembers, eq(opportunityTeam.teamMemberId, teamMembers.id))
-    .all()
+    )
 
   const map = new Map<string, ProjectBidTeamMember[]>()
   for (const r of rows) {
@@ -103,11 +103,11 @@ export async function getOpportunityTeamMap(): Promise<Map<string, ProjectBidTea
 
 export async function getLinkedProjectCount(accountIds: string[]): Promise<number> {
   if (accountIds.length === 0) return 0
-  const rows = db
+  const rows = (await db
     .select({ id: projectsTable.id })
     .from(projectsTable)
     .where(inArray(projectsTable.accountId, accountIds))
-    .all()
+    )
   return rows.length
 }
 
@@ -122,11 +122,11 @@ export async function getWinRatesByAccountIds(
   accountIds: string[]
 ): Promise<Record<string, AccountWinRate>> {
   if (accountIds.length === 0) return {}
-  const rows = db
+  const rows = (await db
     .select({ accountId: projectsTable.accountId, stage: projectsTable.stage })
     .from(projectsTable)
     .where(inArray(projectsTable.accountId, accountIds))
-    .all()
+    )
 
   const counts: Record<string, { won: number; decided: number }> = {}
   for (const id of accountIds) counts[id] = { won: 0, decided: 0 }

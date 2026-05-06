@@ -19,19 +19,19 @@ export async function markProjectWon(
 ): Promise<{ error?: string }> {
   try {
     // Update pipeline stage
-    db.update(projects)
+    await db.update(projects)
       .set({ stage: 'Project Won', updatedAt: new Date().toISOString() })
       .where(eq(projects.id, projectId))
-      .run()
+      
 
     // Create delivery row — skip if one already exists (idempotent)
-    const existing = db.select({ id: projectDelivery.id })
+    const existing = (await db.select({ id: projectDelivery.id })
       .from(projectDelivery)
       .where(eq(projectDelivery.projectId, projectId))
-      .get()
+      )[0]
 
     if (!existing) {
-      db.insert(projectDelivery).values({
+      await db.insert(projectDelivery).values({
         id: crypto.randomUUID(),
         projectId,
         internalCode: data.internalCode ?? '',
@@ -42,7 +42,7 @@ export async function markProjectWon(
         wonDate: data.wonDate ?? null,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-      }).run()
+      })
     }
   } catch (err) {
     console.error('[markProjectWon]', err)
@@ -75,15 +75,15 @@ export async function upsertProjectDelivery(
   data: DeliveryFormData
 ): Promise<{ error?: string }> {
   try {
-    const existing = db.select({ id: projectDelivery.id })
+    const existing = (await db.select({ id: projectDelivery.id })
       .from(projectDelivery)
       .where(eq(projectDelivery.projectId, projectId))
-      .get()
+      )[0]
 
     const now = new Date().toISOString()
 
     if (existing) {
-      db.update(projectDelivery)
+      await db.update(projectDelivery)
         .set({
           internalCode: data.internalCode,
           deliveryStatus: data.deliveryStatus,
@@ -98,9 +98,9 @@ export async function upsertProjectDelivery(
           updatedAt: now,
         })
         .where(eq(projectDelivery.projectId, projectId))
-        .run()
+        
     } else {
-      db.insert(projectDelivery).values({
+      await db.insert(projectDelivery).values({
         id: crypto.randomUUID(),
         projectId,
         internalCode: data.internalCode,
@@ -115,7 +115,7 @@ export async function upsertProjectDelivery(
         deliveryNotes: data.deliveryNotes,
         createdAt: now,
         updatedAt: now,
-      }).run()
+      })
     }
 
     revalidatePath('/projects')
@@ -133,10 +133,10 @@ export async function upsertProjectDelivery(
 export async function updateVariableConfidence(projectId: string, pct: number): Promise<{ error?: string }> {
   try {
     const clamped = Math.min(100, Math.max(0, Math.round(pct)))
-    db.update(projects)
+    await db.update(projects)
       .set({ variableRevenueConfidencePct: clamped, updatedAt: new Date().toISOString() })
       .where(eq(projects.id, projectId))
-      .run()
+      
 
     revalidatePath('/projects')
     revalidatePath(`/projects/${projectId}`)
@@ -163,7 +163,7 @@ export async function addTeamAllocation(
   }
 ): Promise<{ error?: string }> {
   try {
-    db.insert(projectTeamAllocation).values({
+    await db.insert(projectTeamAllocation).values({
       id: crypto.randomUUID(),
       projectId,
       teamMemberId: data.teamMemberId,
@@ -172,7 +172,7 @@ export async function addTeamAllocation(
       startDate: data.startDate ?? null,
       endDate: data.endDate ?? null,
       createdAt: new Date().toISOString(),
-    }).run()
+    })
 
     revalidatePath('/projects')
     revalidatePath(`/projects/${projectId}`)
@@ -195,7 +195,7 @@ export async function updateTeamAllocation(
   }
 ): Promise<{ error?: string }> {
   try {
-    db.update(projectTeamAllocation)
+    await db.update(projectTeamAllocation)
       .set({
         ...(data.allocationPct !== undefined && { allocationPct: data.allocationPct }),
         ...(data.roleOnProject !== undefined && { roleOnProject: data.roleOnProject }),
@@ -203,7 +203,7 @@ export async function updateTeamAllocation(
         ...(data.endDate !== undefined && { endDate: data.endDate || null }),
       })
       .where(eq(projectTeamAllocation.id, id))
-      .run()
+      
 
     revalidatePath('/projects')
     revalidatePath(`/projects/${projectId}`)
@@ -217,7 +217,7 @@ export async function updateTeamAllocation(
 
 export async function removeTeamAllocation(id: string, projectId: string): Promise<{ error?: string }> {
   try {
-    db.delete(projectTeamAllocation).where(eq(projectTeamAllocation.id, id)).run()
+    await db.delete(projectTeamAllocation).where(eq(projectTeamAllocation.id, id))
 
     revalidatePath('/projects')
     revalidatePath(`/projects/${projectId}`)

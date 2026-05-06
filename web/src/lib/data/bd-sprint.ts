@@ -48,12 +48,12 @@ function rowToSprint(row: typeof bdSprintsTable.$inferSelect): BdSprint {
 }
 
 export async function getCurrentBdSprint(): Promise<BdSprint | null> {
-  const row = db.select().from(bdSprintsTable).where(eq(bdSprintsTable.status, 'active')).get()
+  const row = (await db.select().from(bdSprintsTable).where(eq(bdSprintsTable.status, 'active')))[0]
   return row ? rowToSprint(row) : null
 }
 
 export async function getSprintItems(sprintId: string): Promise<BdSprintItemWithProject[]> {
-  const rows = db
+  const rows = (await db
     .select({
       id:          bdSprintItemsTable.id,
       sprintId:    bdSprintItemsTable.sprintId,
@@ -70,7 +70,7 @@ export async function getSprintItems(sprintId: string): Promise<BdSprintItemWith
     .innerJoin(projectsTable, eq(bdSprintItemsTable.projectId, projectsTable.id))
     .where(eq(bdSprintItemsTable.sprintId, sprintId))
     .orderBy(bdSprintItemsTable.rank)
-    .all()
+    )
 
   return rows.map(r => ({
     id:          r.id,
@@ -89,7 +89,7 @@ export async function getSprintItems(sprintId: string): Promise<BdSprintItemWith
 const SPRINT_ELIGIBLE_STAGES = ['Exploratory Discussions', 'Proposal Under Development']
 
 export async function getSprintEligibleOpportunities(): Promise<RawProject[]> {
-  const rows = db
+  const rows = (await db
     .select()
     .from(projectsTable)
     .where(
@@ -98,19 +98,19 @@ export async function getSprintEligibleOpportunities(): Promise<RawProject[]> {
         inArray(projectsTable.stage, SPRINT_ELIGIBLE_STAGES)
       )
     )
-    .all()
+    )
 
   return rows.map(rowToRaw)
 }
 
 /** Used by the PDF route — returns the most-recently completed sprint with its items, or null. */
 export async function getMostRecentCompletedSprint(): Promise<(BdSprint & { items: BdSprintItemWithProject[] }) | null> {
-  const row = db
+  const row = (await db
     .select()
     .from(bdSprintsTable)
     .where(eq(bdSprintsTable.status, 'completed'))
     .orderBy(desc(bdSprintsTable.completedAt))
-    .get()
+    )[0]
   if (!row) return null
   const sprint = rowToSprint(row)
   const items = await getSprintItems(sprint.id)

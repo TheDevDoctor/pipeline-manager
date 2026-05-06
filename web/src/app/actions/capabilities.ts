@@ -15,7 +15,7 @@ export interface CapabilityUpdateData {
 
 export async function updateCapability(id: string, data: CapabilityUpdateData): Promise<{ error?: string }> {
   try {
-    db.update(capabilities)
+    await db.update(capabilities)
       .set({
         description:         data.description,
         maturity:            data.maturity,
@@ -23,7 +23,7 @@ export async function updateCapability(id: string, data: CapabilityUpdateData): 
         updatedAt:           new Date().toISOString(),
       })
       .where(eq(capabilities.id, id))
-      .run()
+      
 
     revalidatePath('/capabilities')
     // Slug-based revalidation handled by the caller via redirect
@@ -50,7 +50,7 @@ export async function addSubCapability(capabilityId: string, data: {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '')
 
-    db.insert(subCapabilities)
+    await db.insert(subCapabilities)
       .values({
         id:           crypto.randomUUID(),
         capabilityId,
@@ -61,7 +61,7 @@ export async function addSubCapability(capabilityId: string, data: {
         domain:       data.domain,
         maturity:     data.maturity,
       })
-      .run()
+      
 
     revalidatePath('/capabilities')
   } catch (err) {
@@ -79,10 +79,10 @@ export async function updateSubCapability(id: string, data: {
   maturity:    'core' | 'incubating'
 }): Promise<{ error?: string }> {
   try {
-    db.update(subCapabilities)
+    await db.update(subCapabilities)
       .set({ name: data.name, description: data.description, domain: data.domain, maturity: data.maturity })
       .where(eq(subCapabilities.id, id))
-      .run()
+      
 
     revalidatePath('/capabilities')
   } catch (err) {
@@ -106,7 +106,7 @@ export interface CapabilityAssetData {
 
 export async function addCapabilityAsset(capabilityId: string, data: CapabilityAssetData): Promise<{ error?: string }> {
   try {
-    db.insert(capabilityAssets)
+    await db.insert(capabilityAssets)
       .values({
         id:              crypto.randomUUID(),
         capabilityId,
@@ -119,7 +119,7 @@ export async function addCapabilityAsset(capabilityId: string, data: CapabilityA
         createdAt:       new Date().toISOString(),
         updatedAt:       new Date().toISOString(),
       })
-      .run()
+      
 
     revalidatePath('/capabilities')
   } catch (err) {
@@ -132,7 +132,7 @@ export async function addCapabilityAsset(capabilityId: string, data: CapabilityA
 
 export async function removeCapabilityAsset(id: string): Promise<{ error?: string }> {
   try {
-    db.delete(capabilityAssets).where(eq(capabilityAssets.id, id)).run()
+    await db.delete(capabilityAssets).where(eq(capabilityAssets.id, id))
     revalidatePath('/capabilities')
   } catch (err) {
     console.error('[removeCapabilityAsset]', err)
